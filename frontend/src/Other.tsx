@@ -17,7 +17,7 @@ export function useOther(route: Route, project: Project, variant: Variant, own: 
 type Other = ReturnType<typeof useOther>
 
 /** Uploads often have the same name, so their time is there too. */
-const named = (p: Project, own: Project) => `${p.name}${p.id === own.id ? ' (this one)' : `, ${new Date(p.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`}`
+const named = (p: Project, own: Project) => `${p.name}${p.id === own.id ? ' (this one)' : `, ${new Date(p.refreshed ?? p.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`}`
 
 export function ChooseOther({ other, own, onChange }: { other: Other; own: Project; onChange: (project: string, variant: string) => void }) {
   if (!other.project || !other.variant) return null

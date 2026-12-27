@@ -19,5 +19,9 @@ for kind in xlsx docx json; do
   curl --fail --silent -o "/tmp/doc-parse-example.$kind" "$api/projects/$id/variants/beta/export/$kind"
   test -s "/tmp/doc-parse-example.$kind"
 done
+for kind in xlsx docx; do
+  curl --fail --silent -o "/tmp/doc-parse-changes.$kind" "$api/projects/$id/compare/export/$kind?a=alpha&b=beta"
+  test -s "/tmp/doc-parse-changes.$kind"
+done
 curl --fail --silent -X DELETE "$api/projects/$id"
 echo "Everything works."

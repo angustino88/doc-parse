@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from 'react'
 
-/** What somebody has ticked off. It is only in this browser: the server does not know who asks. */
+/**
+ * What somebody has ticked off. It is only in this browser: the server does not know who asks.
+ * A mark has the print of what was seen, so after a refresh it is gone from all that changed.
+ */
 const changed = new EventTarget()
 const read = (key: string) => localStorage.getItem(`reviewed ${key}`) ?? '[]'
 

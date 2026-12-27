@@ -9,6 +9,7 @@ import { go, href, tableHref } from './route'
 import { ErrorText, number, plural, SearchField, STATES } from './ui'
 
 const WHOLE = 1_000_000
+const mark = (file: ChangedFile) => `file ${file.id} ${file.print}`
 
 /** Remembers how somebody likes to look at it. */
 function useChoice(key: string, first: boolean): [boolean, (value: boolean) => void] {
@@ -39,8 +40,8 @@ export function Files({ sides }: { sides: Sides }) {
   const files = real.filter((f) => f.name.toLowerCase().includes(words.toLowerCase()))
   const chosen = files.find((f) => f.id === route.query.get('file')) ?? files[0]
   const to = (id: string) => href(route.project, route.variant, 'compare', { in: query.other, with: query.b, tab: 'files', file: id })
-  const reviewed = real.filter((f) => done.has(`file ${f.id}`)).length
-  const next = chosen && files.slice(files.indexOf(chosen) + 1).find((f) => !done.has(`file ${f.id}`))
+  const reviewed = real.filter((f) => done.has(mark(f))).length
+  const next = chosen && files.slice(files.indexOf(chosen) + 1).find((f) => !done.has(mark(f)))
   return (
     <div className="review">
       <aside className="review-list" aria-label="Changed files">
@@ -54,7 +55,7 @@ export function Files({ sides }: { sides: Sides }) {
         <ul>
           {files.map((f) => (
             <li key={f.id} className={f === chosen ? 'current' : undefined}>
-              <input type="checkbox" checked={done.has(`file ${f.id}`)} onChange={() => toggle(`file ${f.id}`)} aria-label={`${f.name} is reviewed`} title="Reviewed (only in this browser)" />
+              <input type="checkbox" checked={done.has(mark(f))} onChange={() => toggle(mark(f))} aria-label={`${f.name} is reviewed`} title="Reviewed (only in this browser)" />
               <a href={to(f.id)} title={f.b ?? f.a ?? ''} aria-current={f === chosen || undefined}><span className="name">{f.name.slice(f.name.lastIndexOf('/') + 1)}</span></a>
               {f.state !== 'changed' && <span className={`chip ${f.state}`}>{STATES[f.state]}</span>}
               <Size {...size(f)} />
@@ -65,8 +66,8 @@ export function Files({ sides }: { sides: Sides }) {
         {left > 0 && <p className="muted small">{plural(left, 'CSV report')} {left === 1 ? 'differs' : 'differ'} too. <button className="link" onClick={() => setReports(true)}>Show</button></p>}
       </aside>
       {chosen ? (
-        <Diff key={`${chosen.id} ${code}`} sides={sides} file={chosen} code={code} reviewed={done.has(`file ${chosen.id}`)}
-          onReviewed={() => { const was = done.has(`file ${chosen.id}`); toggle(`file ${chosen.id}`); if (!was && next) go(to(next.id)) }} />
+        <Diff key={`${chosen.id} ${code}`} sides={sides} file={chosen} code={code} reviewed={done.has(mark(chosen))}
+          onReviewed={() => { const was = done.has(mark(chosen)); toggle(mark(chosen)); if (!was && next) go(to(next.id)) }} />
       ) : <p className="empty">{real.length ? 'No file has this in its name.' : quiet ? 'The code is the same. Only comments or spaces changed.' : left ? 'The code is the same. Only CSV reports differ.' : 'All files are the same.'}</p>}
     </div>
   )

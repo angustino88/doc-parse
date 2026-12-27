@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Fragment, useState } from 'react'
-import { type Change, type Changed, call, type Difference, type Kind, type Page, type Project, search, type Variant } from './api'
+import { type Change, type Changed, call, type Difference, type Kind, type Page, type Project, reportAddress, search, type Variant } from './api'
 import { ChooseOther, useOther } from './Other'
 import { Files, useFiles } from './Files'
 import { useReviewed } from './reviewed'
@@ -33,7 +33,7 @@ export function Compare({ project, variant, route }: { project: Project; variant
   const to = (name: string) => href(project.id, variant.id, 'compare', { in: other.project!.id, with: other.variant!.id, tab: name })
   const sum = (count: (k: Kind) => number) => result.data?.objects.reduce((all, k) => all + count(k), 0)
   const tabs: [string, string, number | undefined][] = [
-    ['objects', 'Objects', sum((k) => k.changed + k.new + k.gone)],
+    ['objects', 'Objects', sum(differing)],
     ['files', 'Source code', files.data?.files.filter((f) => !f.report && (f.state !== 'changed' || f.code.added + f.code.removed > 0)).length],
     ['settings', 'Settings', result.data?.macros_total],
     ['tables', 'Table sizes', result.data?.tables.filter((t) => t.a !== t.b).length],
@@ -43,6 +43,9 @@ export function Compare({ project, variant, route }: { project: Project; variant
       <div className="tools">
         <h1>Changes</h1>
         <span className="spacer" />
+        <span className="muted">Report</span>
+        <a className="button" download title="Every difference in a line of its own, with room for the result of the review" href={reportAddress(project.id, query, 'xlsx')}>Excel</a>
+        <a className="button" download title="To read and print, or to import into Confluence" href={reportAddress(project.id, query, 'docx')}>Word</a>
         <a className="button" href={href(other.project!.id, other.variant.id, 'compare', { in: project.id, with: variant.id, tab })}>Swap</a>
       </div>
       <div className="from-to">
@@ -62,6 +65,7 @@ export function Compare({ project, variant, route }: { project: Project; variant
   )
 }
 
+const differing = (k: Kind) => (Object.keys(STATES) as Change[]).reduce((all, state) => all + k[state], 0)
 const has = (text: string, words: string) => words.toLowerCase().split(/\s+/).every((word) => text.toLowerCase().includes(word))
 
 function Settings({ data, names }: { data: Difference; names: [string, string] }) {
@@ -105,14 +109,14 @@ export interface Sides { project: string; query: Record<string, string | undefin
 
 function Objects({ kinds, sides }: { kinds: Kind[]; sides: Sides }) {
   const { route, query } = sides
-  const differs = (k: Kind) => k.changed + k.new + k.gone > 0
+  const differs = (k: Kind) => differing(k) > 0
   const asked = kinds.find((k) => k.id === route.query.get('id'))
   const chosen = asked ?? kinds.find((k) => k.id === 'Overview.Events' && differs(k)) ?? kinds.find(differs)
   const state = asked ? route.query.get('state') ?? '' : ''
   const to = (id: string, only?: string) => href(route.project, route.variant, 'compare', { in: query.other, with: query.b, id, state: only })
   return (
     <>
-      <p className="muted">Found again by their name. A number that only moved, because another object came before it, is no change.</p>
+      <p className="muted">Found again by their name. A number that only moved, because another object came before it, is no change. One with another name counts as renamed if it kept its DTC code, its CAN ID or its persistent ID, or if its name and its values are close.</p>
       <table className="plain counts">
         <thead><tr><th>Kind</th>{Object.values(STATES).map((text) => <th key={text} className="right">{text}</th>)}<th className="right">Same</th></tr></thead>
         <tbody>{kinds.map((k) => (
@@ -157,7 +161,7 @@ function Changes({ kind, state, sides }: { kind: Kind; state: string; sides: Sid
           <tbody>{rows.map((r) => (
             <tr key={`${r.a} ${r.b}`} className={done.has(mark(kind.id, r)) ? 'done' : undefined}>
               <td className="tick"><input type="checkbox" checked={done.has(mark(kind.id, r))} onChange={() => toggle(mark(kind.id, r))} aria-label={`${r.name} is reviewed`} /></td>
-              <td><a href={r.state === 'changed' ? pairHref(sides, kind.id, r.a!, r.b!) : r.a !== null ? tableHref(sides.route, kind.id, r.a) : tableHref(sides.other, kind.id, r.b!)}><Breakable text={r.name} /></a></td>
+              <td><a href={r.a !== null && r.b !== null ? pairHref(sides, kind.id, r.a, r.b) : r.a !== null ? tableHref(sides.route, kind.id, r.a) : tableHref(sides.other, kind.id, r.b!)}><Breakable text={r.name} />{r.to && <> → <Breakable text={r.to} /></>}</a>{r.why && <div className="muted small">{r.why}</div>}</td>
               <td><span className={`chip ${r.state}`}>{STATES[r.state]}</span></td>
               <td><Values id={kind.id} row={r} /></td>
             </tr>
@@ -171,7 +175,7 @@ function Changes({ kind, state, sides }: { kind: Kind; state: string; sides: Sid
   )
 }
 
-const mark = (id: string, r: Changed) => `${id} ${r.a} ${r.b}`
+const mark = (id: string, r: Changed) => `${id} ${r.a} ${r.b} ${r.print}`
 const pairHref = ({ route, query }: Sides, id: string, a: number, b: number) =>
   href(route.project, route.variant, 'pair', { id, row: a, in: query.other, with: query.b, to: b })
 

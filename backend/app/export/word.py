@@ -42,7 +42,7 @@ def _cell(text: str, width: int, head: bool = False, limit: int = _LONGEST) -> s
     )
 
 
-def _grid(document, heads: list[str], rows: list[list[str]], shares: list[int], limit=_LONGEST):
+def grid(document, heads: list[str], rows: list[list[str]], shares: list[int], limit=_LONGEST):
     """Written as XML: through the library, a table with a few hundred cells takes seconds."""
     widths = [_WIDTH * share // sum(shares) for share in shares]
     edges = "".join(
@@ -69,12 +69,12 @@ def _grid(document, heads: list[str], rows: list[list[str]], shares: list[int], 
 
 def write(selection: Selection, target: Path) -> None:
     document = Document()
-    _page(document)
+    page(document)
     document.add_heading("Basic software configuration", 0)
     document.add_paragraph(f"{selection.project['name']}, variant {selection.variant}")
-    _grid(document, ["What", "Value"], [list(f) for f in selection.facts()], [1, 4], 300)
+    grid(document, ["What", "Value"], [list(f) for f in selection.facts()], [1, 4], 300)
     now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
-    _quiet(document, f"Made by Doc Parse on {now} from generated source code. Not for changing by "
+    quiet(document, f"Made by Doc Parse on {now} from generated source code. Not for changing by "
                      "hand: a new version of the code needs a new document.")  # fmt: skip
     document.add_heading("Contents", 1)
     _contents(document)
@@ -105,14 +105,14 @@ def write(selection: Selection, target: Path) -> None:
             ("Files", ", ".join(f.rpartition("/")[2] for f in module["files"])),
         ]  # fmt: skip
         if facts := [list(f) for f in facts if f[1]]:
-            _grid(document, ["What", "Value"], facts, [1, 6], 1500)
+            grid(document, ["What", "Value"], facts, [1, 6], 1500)
         _settings(document, selection, module["name"])
         for table in tables.get(module["name"], ()):
             _table(document, selection, table)
     document.save(str(target))
 
 
-def _page(document) -> None:
+def page(document) -> None:
     section = document.sections[0]
     section.orientation = WD_ORIENT.LANDSCAPE
     section.page_width, section.page_height = Cm(29.7), Cm(21)
@@ -128,7 +128,7 @@ def _page(document) -> None:
             style.font.color.rgb = RGBColor(0x1C, 0x26, 0x30)
 
 
-def _quiet(document, text: str) -> None:
+def quiet(document, text: str) -> None:
     run = document.add_paragraph().add_run(text)
     run.font.size, run.font.color.rgb = Pt(8.5), RGBColor(0x55, 0x61, 0x6D)
 
@@ -157,7 +157,7 @@ def _modules(document, selection: Selection) -> None:
         for m in selection.module_list
     ]  # fmt: skip
     heads = ["Module", "Group", "What it does", "Version", "Generator", "Tables"]
-    _grid(document, heads, rows, [3, 3, 9, 2, 3, 2])
+    grid(document, heads, rows, [3, 3, 9, 2, 3, 2])
 
 
 def _checks(document, selection: Selection) -> None:
@@ -170,7 +170,7 @@ def _checks(document, selection: Selection) -> None:
     for check in selection.result.index["checks"]:
         detail = "; ".join([check["detail"], *check["examples"][:5]])
         rows.append([words[check["state"]], check["title"], detail])
-    _grid(document, ["Result", "Check", "Detail"], rows, [2, 7, 9], 600)
+    grid(document, ["Result", "Check", "Detail"], rows, [2, 7, 9], 600)
 
 
 def _settings(document, selection: Selection, module: str) -> None:
@@ -185,9 +185,9 @@ def _settings(document, selection: Selection, module: str) -> None:
     document.add_heading(f"Settings of {module}", 2)
     most = get_settings().word_rows
     rows = [[m["name"], m["raw"], m.get("comment", "")] for m in macros[:most]]
-    _grid(document, ["Name", "Value", "Comment"], rows, [8, 4, 6])
+    grid(document, ["Name", "Value", "Comment"], rows, [8, 4, 6])
     if len(macros) > most:
-        _quiet(document, f"{len(macros) - most:,} more are in the sheet Defines of the Excel file.")
+        quiet(document, f"{len(macros) - most:,} more are in the sheet Defines of the Excel file.")
 
 
 def _table(document, selection: Selection, table: dict) -> None:
@@ -198,7 +198,7 @@ def _table(document, selection: Selection, table: dict) -> None:
         facts.append(f"type {table['type']}")
     if table["file"]:
         facts.append(table["file"] + (f", line {table['line']}" if table["line"] else ""))
-    _quiet(document, " · ".join(facts))
+    quiet(document, " · ".join(facts))
     for problem in table["problems"][:5]:
         document.add_paragraph(f"Look at this: {problem}.")
     columns = [c["name"] for c in table["columns"]]
@@ -208,7 +208,7 @@ def _table(document, selection: Selection, table: dict) -> None:
         pairs = [
             [name, shown(cell)] for name, cell in zip(columns, rows[0]["c"], strict=False) if cell
         ]
-        _grid(document, ["Field", "Value"], pairs, [1, 2], 300)
+        grid(document, ["Field", "Value"], pairs, [1, 2], 300)
         return
     most = get_settings().word_rows
     grouped, named = any("a" in r for r in rows), any(r["n"] for r in rows)
@@ -233,7 +233,7 @@ def _table(document, selection: Selection, table: dict) -> None:
         for r in rows[:most]
     ]  # fmt: skip
     shares = [2, *[8] * grouped, *[9] * named, *[5] * len(order)]
-    _grid(document, heads, lines, shares)
+    grid(document, heads, lines, shares)
     notes = []
     if len(rows) > most:
         notes.append(f"{len(rows) - most:,} more rows are in the Excel file.")
@@ -244,4 +244,4 @@ def _table(document, selection: Selection, table: dict) -> None:
         more = f" and {len(left_out) - 12} more" if len(left_out) > 12 else ""
         notes.append(f"Only in the Excel file: {', '.join(left_out[:12])}{more}.")
     if notes:
-        _quiet(document, " ".join(notes))
+        quiet(document, " ".join(notes))

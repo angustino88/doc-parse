@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { call, type Project, type Variant } from './api'
+import { Refresh } from './Refresh'
 import { go, href, type Route } from './route'
 import { from } from './Start'
 import { ErrorText } from './ui'
@@ -14,6 +15,16 @@ export function ProjectPage({ route }: { route: Route }) {
     queryFn: () => call<Project>(`/projects/${encodeURIComponent(id)}`),
     refetchInterval: ({ state }) => (state.data?.status === 'working' ? 700 : false),
   })
+  // After a refresh, nothing that was asked for before is true for sure. What is still shown was not read again
+  const client = useQueryClient()
+  const refreshed = project.data?.refreshed
+  const loaded = !!project.data
+  const seen = useRef<{ refreshed?: string } | null>(null)
+  useEffect(() => {
+    if (!loaded) return
+    if (seen.current && seen.current.refreshed !== refreshed) client.removeQueries({ type: 'inactive' })
+    seen.current = { refreshed }
+  }, [client, loaded, refreshed])
   const variants = project.data?.variants ?? []
   const chosen = variants.find((v) => v.id === route.variant)
   const first = variants.find((v) => v.status === 'ready')
@@ -48,6 +59,7 @@ function Head({ project, route }: { project: Project; route: Route }) {
           {project.variants.map((v) => <option key={v.id} value={v.id}>{v.name}{v.status === 'ready' ? '' : v.status === 'failed' ? ' (failed)' : ' (not read)'}</option>)}
         </select>
       )}
+      {project.source.kind === 'upload' && <Refresh key={project.id} project={project} />}
     </>, slot)
 }
 

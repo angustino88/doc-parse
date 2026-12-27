@@ -29,19 +29,33 @@ class _Names:
         return found
 
 
-def write(selection: Selection, target: Path) -> None:
+def workbook(target: Path) -> xlsxwriter.Workbook:
     # Text is never read as a formula: names in source code are not to be trusted
     options = {
         "constant_memory": True, "strings_to_formulas": False, "strings_to_urls": False,
         "strings_to_numbers": False, "nan_inf_to_errors": True,
     }  # fmt: skip
-    with xlsxwriter.Workbook(target, options) as book:
+    return xlsxwriter.Workbook(target, options)
+
+
+def write(selection: Selection, target: Path) -> None:
+    with workbook(target) as book:
         _Writer(selection, book).write()
 
 
-class _Writer:
-    def __init__(self, selection: Selection, book: xlsxwriter.Workbook):
-        self.selection, self.book = selection, book
+def write_rows(selection: Selection, table: dict, rows: list[dict], target: Path) -> None:
+    """Some rows of one table. Without links, because the rows are not where they were."""
+    with workbook(target) as book:
+        writer = _Writer(selection, book)
+        writer.linked = False
+        writer.table(table, rows)
+
+
+class Sheets:
+    """The looks of all Excel files."""
+
+    def __init__(self, book: xlsxwriter.Workbook):
+        self.book = book
         self.head = book.add_format(
             {"bold": True, "bg_color": "#1C2630", "font_color": "#FFFFFF", "valign": "top"}
         )
@@ -51,6 +65,30 @@ class _Writer:
         self.quiet = book.add_format({"font_color": "#55616D"})
         self.bad = book.add_format({"font_color": "#B3261E", "bold": True})
         self.good = book.add_format({"font_color": "#12703A"})
+
+    def sheet(
+        self, name: str, heads: list[str], widths: list[int], rows: int,
+        above: list[str] | None = None, columns: int = 0,
+    ):  # fmt: skip
+        """`columns` stay in sight when the sheet is moved to the side."""
+        sheet = self.book.add_worksheet(name)
+        for index, width in enumerate(widths):
+            sheet.set_column(index, index, width)
+        for index, text in enumerate(above or ()):
+            sheet.write_string(0, index, text[:_LONGEST], self.head)
+        line = 1 if above else 0
+        for index, head in enumerate(heads):
+            sheet.write_string(line, index, head[:_LONGEST], self.head)
+        sheet.freeze_panes(line + 1, columns)
+        if rows:
+            sheet.autofilter(line, 0, line + rows, len(heads) - 1)
+        return sheet
+
+
+class _Writer(Sheets):
+    def __init__(self, selection: Selection, book: xlsxwriter.Workbook):
+        super().__init__(book)
+        self.selection, self.linked = selection, True
         names = _Names()
         self.fixed = {n: names.add(n) for n in ("Summary", "Tables", "Checks", "Defines", "Notes")}
         self.sheets = {}
@@ -69,27 +107,9 @@ class _Writer:
         self._list()
         self._checks()
         for table in self.selection.tables:
-            self._table(table)
+            self.table(table, self.selection.result.rows_once(table["id"]))
         self._defines()
         self._notes()
-
-    def _sheet(
-        self, name: str, heads: list[str], widths: list[int], rows: int,
-        above: list[str] | None = None, columns: int = 0,
-    ):  # fmt: skip
-        """`columns` stay in sight when the sheet is moved to the side."""
-        sheet = self.book.add_worksheet(name)
-        for index, width in enumerate(widths):
-            sheet.set_column(index, index, width)
-        for index, text in enumerate(above or ()):
-            sheet.write_string(0, index, text[:_LONGEST], self.head)
-        line = 1 if above else 0
-        for index, head in enumerate(heads):
-            sheet.write_string(line, index, head[:_LONGEST], self.head)
-        sheet.freeze_panes(line + 1, columns)
-        if rows:
-            sheet.autofilter(line, 0, line + rows, len(heads) - 1)
-        return sheet
 
     def _summary(self) -> None:
         sheet = self.book.add_worksheet(self.fixed["Summary"])
@@ -122,7 +142,7 @@ class _Writer:
     def _list(self) -> None:
         tables = self.selection.tables
         heads = ["Sheet", "Module", "Name in the code", "Rows", "Type", "File", "Line"]
-        sheet = self._sheet(
+        sheet = self.sheet(
             self.fixed["Tables"], heads, [34, 16, 44, 8, 34, 60, 8], len(tables)
         )  # fmt: skip
         for line, table in enumerate(tables, 1):
@@ -138,7 +158,7 @@ class _Writer:
 
     def _checks(self) -> None:
         checks = self.selection.result.index["checks"]
-        sheet = self._sheet(
+        sheet = self.sheet(
             self.fixed["Checks"], ["Result", "Check", "Detail", "Examples"], [12, 60, 40, 100],
             len(checks),
         )  # fmt: skip
@@ -152,8 +172,7 @@ class _Writer:
             sheet.write_string(line, 2, check["detail"])
             sheet.write_string(line, 3, "\n".join(check["examples"][:10])[:_LONGEST])
 
-    def _table(self, table: dict) -> None:
-        rows = self.selection.result.rows_once(table["id"])
+    def table(self, table: dict, rows: list[dict]) -> None:
         grouped = any("a" in row for row in rows)
         more = any("m" in row for row in rows)
         heads = ["Index", *["Array"] * grouped, "Name", *["Second name"] * more]
@@ -177,7 +196,7 @@ class _Writer:
                 group = table["groups"][table["columns"][index]["group"]]
                 above.append("" if group is before else _place(group))
                 before = group
-        sheet = self._sheet(self.sheets[table["id"]], heads, widths, len(rows), above, columns)
+        sheet = self.sheet(self.sheets[table["id"]], heads, widths, len(rows), above, columns)
         links = 0
         for line, row in enumerate(rows, self.heads[table["id"]]):
             quiet = self.quiet if "k" in row else None
@@ -192,7 +211,8 @@ class _Writer:
                 if cell is None:
                     continue
                 target = cell.get("to")
-                carries = written or index not in twice  # the link is only on one of the two
+                # The link is only on one of the two
+                carries = self.linked and (written or index not in twice)
                 if target and carries and target[0] in self.sheets and links < _MOST_LINKS:
                     links += 1
                     there = target[1] + self.heads[target[0]] + 1
@@ -218,7 +238,7 @@ class _Writer:
     def _defines(self) -> None:
         macros = [m for m in self.selection.result.macros if self.selection.has(m["module"])]
         heads = ["Module", "Name", "Value", "Written", "Kind", "File", "Line", "Comment"]
-        sheet = self._sheet(
+        sheet = self.sheet(
             self.fixed["Defines"], heads, [14, 60, 16, 50, 10, 60, 8, 50], len(macros)
         )
         for line, macro in enumerate(macros, 1):
@@ -235,7 +255,7 @@ class _Writer:
     def _notes(self) -> None:
         notes = self.selection.result.diagnostics
         heads = ["Level", "What", "Name or text", "How often", "Where"]
-        sheet = self._sheet(self.fixed["Notes"], heads, [10, 62, 60, 10, 100], len(notes))
+        sheet = self.sheet(self.fixed["Notes"], heads, [10, 62, 60, 10, 100], len(notes))
         for line, note in enumerate(notes, 1):
             sheet.write_string(line, 0, note["level"])
             sheet.write_string(line, 1, note["about"])

@@ -4,6 +4,7 @@ The generators write the date into each file. A change that is only in comments 
 apart from a change of the code, so that it does not hide what matters.
 """
 
+import hashlib
 from bisect import bisect_left
 from collections import Counter
 from difflib import SequenceMatcher
@@ -34,6 +35,7 @@ def files(one: Result, two: Result) -> dict:
         found.append({
             "id": id, "name": id.partition(":")[2], "a": a.get(id), "b": b.get(id),
             "report": id.lower().endswith(".csv"),  # not always written again with the code
+            "print": _print(*paths),
             "state": "gone" if id not in b else "new" if id not in a else "changed",
             "all": _count(one, a.get(id), two, b.get(id), False),
             "code": _count(one, a.get(id), two, b.get(id), True),
@@ -82,6 +84,12 @@ def _by_place(result: Result) -> dict[str, str]:
 
 def _equal(a: Path, b: Path) -> bool:
     return a.stat().st_size == b.stat().st_size and a.read_bytes() == b.read_bytes()
+
+
+def _print(*paths: Path | None) -> str:
+    """Another one as soon as one of the two files changes."""
+    sums = [hashlib.sha256(p.read_bytes()).hexdigest() if p else "-" for p in paths]
+    return hashlib.sha256(" ".join(sums).encode()).hexdigest()[:16]
 
 
 def _count(one: Result, a: str | None, two: Result, b: str | None, code: bool) -> dict:
