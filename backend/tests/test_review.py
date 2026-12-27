@@ -2,9 +2,10 @@
 
 import random
 
+from test_compare import DEM, ask, changed
+
 from app.diff import _meaning, matches
 from app.sample import sample_files
-from tests.test_compare import DEM, ask, changed
 
 GEN = "DemoEcu/bsw/gen/BETA"
 
