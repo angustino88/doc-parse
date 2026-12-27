@@ -12,7 +12,7 @@ const WHOLE = 1_000_000
 const mark = (file: ChangedFile) => `file ${file.id} ${file.print}`
 
 /** Remembers how somebody likes to look at it. */
-function useChoice(key: string, first: boolean): [boolean, (value: boolean) => void] {
+export function useChoice(key: string, first: boolean): [boolean, (value: boolean) => void] {
   const [value, set] = useState(() => (localStorage.getItem(key) ?? String(first)) === 'true')
   return [value, (next) => { set(next); localStorage.setItem(key, String(next)) }]
 }
@@ -75,6 +75,13 @@ export function Files({ sides }: { sides: Sides }) {
 
 const Size = ({ added, removed }: { added: number; removed: number }) => <span className="size"><span className="plus">+{number(added)}</span> <span className="minus">−{number(removed)}</span></span>
 
+export const Layout = ({ split, onChange }: { split: boolean; onChange: (split: boolean) => void }) => (
+  <div className="switch" role="group" aria-label="Layout">
+    <button aria-pressed={!split} onClick={() => onChange(false)}>Unified</button>
+    <button aria-pressed={split} onClick={() => onChange(true)}>Side by side</button>
+  </div>
+)
+
 function Diff({ sides, file, code, reviewed, onReviewed }: { sides: Sides; file: ChangedFile; code: boolean; reviewed: boolean; onReviewed: () => void }) {
   const [split, setSplit] = useChoice('diff-split', false)
   const [whole, setWhole] = useState(false)
@@ -95,10 +102,7 @@ function Diff({ sides, file, code, reviewed, onReviewed }: { sides: Sides; file:
           <h3 className="wrap">{file.name}</h3>
           <Size {...(code ? file.code : file.all)} />
           <span className="spacer" />
-          <div className="switch" role="group" aria-label="Layout">
-            <button aria-pressed={!split} onClick={() => setSplit(false)}>Unified</button>
-            <button aria-pressed={split} onClick={() => setSplit(true)}>Side by side</button>
-          </div>
+          <Layout split={split} onChange={setSplit} />
           <label className="check"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} />Whole file</label>
           <button className={reviewed ? '' : 'primary'} onClick={onReviewed}>{reviewed ? '✓ Reviewed' : 'Mark as reviewed'}</button>
         </div>
@@ -144,12 +148,13 @@ function pairUp(lines: DiffLine[]): [Shown | null, Shown | null][] {
   return found
 }
 
-function Hunk({ lines, page, file, split, sides }: { lines: DiffLine[]; page: FileDiff; file: string; split: boolean; sides: Sides }) {
+/** Without a page, the lines do not say what they are about. */
+export function Hunk({ lines, page, file, split, sides }: { lines: DiffLine[]; page?: FileDiff; file: string; split: boolean; sides?: Sides }) {
   const pairs = pairUp(lines)
-  const later = new Set(lines.flatMap((l) => (l[0] === '+' ? page.about_b[l[2]!] ?? [] : [])).map((t) => `${t.table} ${t.name}`))
+  const later = new Set(lines.flatMap((l) => (l[0] === '+' ? page?.about_b[l[2]!] ?? [] : [])).map((t) => `${t.table} ${t.name}`))
   const tags = ([sign, a, b]: DiffLine) => {
-    const things = sign === '+' ? page.about_b[b!] : sign === '-' ? page.about_a[a!]?.filter((t) => !later.has(`${t.table} ${t.name}`)) : undefined
-    return things?.length ? <Tags things={things} sides={sides} old={sign === '-'} /> : null
+    const things = sign === '+' ? page?.about_b[b!] : sign === '-' ? page?.about_a[a!]?.filter((t) => !later.has(`${t.table} ${t.name}`)) : undefined
+    return sides && things?.length ? <Tags things={things} sides={sides} old={sign === '-'} /> : null
   }
   const text = ({ line, parts }: Shown) => <CodeText text={line[3]} file={file} parts={parts} />
   const look = (line?: DiffLine) => (line?.[0] === '+' ? 'plus' : line?.[0] === '-' ? 'minus' : '')

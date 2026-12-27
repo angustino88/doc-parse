@@ -4,7 +4,7 @@ import { type Cell, call, type Index, type Page, type Places, type Related, type
 import { hex, shown, titleOf } from './cells'
 import { href, type Route, tableHref } from './route'
 import { type Fact, type From, ownName, topicsOf, type Topic } from './topics'
-import { Breakable, ErrorText, fileName, number, plural } from './ui'
+import { Arrow, Breakable, ErrorText, fileName, number, plural } from './ui'
 
 type Show = (place: { file: string; line: number }) => void
 interface Props { path: string; route: Route; data: Index; table: Table; position: number; show: Show }
@@ -32,7 +32,7 @@ export function ObjectView({ path, route, data, table, position, show }: Props) 
   return (
     <div className="page object">
       <div className="tools">
-        <a href={href(route.project, route.variant, 'table', { id: table.id, q: route.query.get('q') ?? '' })}>← {table.title}</a>
+        <a className="back" href={href(route.project, route.variant, 'table', { id: table.id, q: route.query.get('q') ?? '' })}><Arrow back />{table.title}</a>
         <span className="spacer" />
         <a className="button" href={href(route.project, route.variant, 'pair', { id: table.id, row: position })}>Compare with…</a>
         {step(-1, 'Previous')}{step(1, 'Next')}
@@ -153,7 +153,7 @@ export function CellText({ cell, route, data, brief }: { cell: Cell; route: Rout
   return (
     <>
       <Breakable text={text} />{more && <span className="muted"> = {more}</span>}{other && !text.toLowerCase().includes(other.toLowerCase()) && <span className="muted"> = {other}</span>}
-      {cell.to && <a className="target" href={tableHref(route, cell.to[0], cell.to[1])}>→ {titleOf(data, cell.to[0])}, {cell.to[1]}</a>}
+      {cell.to && <a className="target" href={tableHref(route, cell.to[0], cell.to[1])}><Arrow /> {titleOf(data, cell.to[0])}, {cell.to[1]}</a>}
     </>
   )
 }

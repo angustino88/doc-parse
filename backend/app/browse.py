@@ -13,7 +13,7 @@ MOST_FOUND = 500
 MOST_IN_FILE = 50  # so that one file does not hide all others
 LONGEST_LINE = 2000
 _CACHED_BYTES = 20_000_000  # larger files are read each time
-_SPAN = 200  # lines that one row of a table can have at most
+SPAN = 200  # lines that one row of a table can have at most
 
 
 def files(result: Result) -> list[dict]:
@@ -100,7 +100,7 @@ def _defines(result: Result, file: str, lines: set[int]) -> dict[int, list[dict]
 
 def _inside(starts: list[int], at: int, line: int) -> bool:
     """A row can go over several lines, until the next one begins. After the last one is no row."""
-    return at + 1 < len(starts) and line - starts[at] < _SPAN
+    return at + 1 < len(starts) and line - starts[at] < SPAN
 
 
 def find(result: Result, words: str, file: str = "") -> dict:

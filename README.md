@@ -124,7 +124,8 @@ Open an object to see:
 - **its attributes**, each with the line in the source. For events and DTCs they are in groups **by topic**, such
   as debouncing, and what several files say is there once, or with all values if they differ. **By file** shows
   each array with the names of the code, and the reason why it belongs to the event
-- **Compare with…**: another object next to it, for example two events, or the same event in two uploads
+- **Compare with…**: another object next to it, for example two events, or the same event in two uploads,
+  with the lines of code that both are from side by side, and what differs in them marked
 - **Used by**: the places in other tables that mean this object, for example the bus-off event of a CAN network
 - **The name in all files**: each line that has the name, in all its spellings, also in code and comments
 

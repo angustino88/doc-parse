@@ -72,3 +72,10 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
     </dialog>
   )
 }
+
+/** Drawn, because the font has no arrows: those of another font are too wide and touch the next word. */
+export const Arrow = ({ back, label }: { back?: boolean; label?: string }) => (
+  <svg className="arrow" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" role={label && 'img'} aria-label={label} aria-hidden={!label || undefined}>
+    <path d={back ? 'M13 8H3M7 4 3 8l4 4' : 'M3 8h10M9 4l4 4-4 4'} />
+  </svg>
+)

@@ -6,7 +6,7 @@ import { Files, useFiles } from './Files'
 import { useReviewed } from './reviewed'
 import { go, href, type Route, tableHref } from './route'
 import { labelIn } from './topics'
-import { Breakable, ErrorText, number, plural, SearchField, STATES } from './ui'
+import { Arrow, Breakable, ErrorText, number, plural, SearchField, STATES } from './ui'
 
 const STEP = 100
 const FEW = 6
@@ -50,7 +50,7 @@ export function Compare({ project, variant, route }: { project: Project; variant
       </div>
       <div className="from-to">
         <div><span className="muted">From</span><strong className="wrap">{project.name}, {variant.name}</strong></div>
-        <span aria-hidden className="muted">→</span>
+        <span className="muted"><Arrow /></span>
         <div><span className="muted">To</span><ChooseOther other={other} own={project} onChange={(p, v) => go(href(project.id, variant.id, 'compare', { in: p, with: v, tab, id: route.query.get('id') ?? undefined }), true)} /></div>
       </div>
       <nav className="tabs" aria-label="Kinds of changes">
@@ -161,7 +161,7 @@ function Changes({ kind, state, sides }: { kind: Kind; state: string; sides: Sid
           <tbody>{rows.map((r) => (
             <tr key={`${r.a} ${r.b}`} className={done.has(mark(kind.id, r)) ? 'done' : undefined}>
               <td className="tick"><input type="checkbox" checked={done.has(mark(kind.id, r))} onChange={() => toggle(mark(kind.id, r))} aria-label={`${r.name} is reviewed`} /></td>
-              <td><a href={r.a !== null && r.b !== null ? pairHref(sides, kind.id, r.a, r.b) : r.a !== null ? tableHref(sides.route, kind.id, r.a) : tableHref(sides.other, kind.id, r.b!)}><Breakable text={r.name} />{r.to && <> → <Breakable text={r.to} /></>}</a>{r.why && <div className="muted small">{r.why}</div>}</td>
+              <td><a href={r.a !== null && r.b !== null ? pairHref(sides, kind.id, r.a, r.b) : r.a !== null ? tableHref(sides.route, kind.id, r.a) : tableHref(sides.other, kind.id, r.b!)}><Breakable text={r.name} />{r.to && <> <Arrow /> <Breakable text={r.to} /></>}</a>{r.why && <div className="muted small">{r.why}</div>}</td>
               <td><span className={`chip ${r.state}`}>{STATES[r.state]}</span></td>
               <td><Values id={kind.id} row={r} /></td>
             </tr>
@@ -193,7 +193,7 @@ function Values({ id, row }: { id: string; row: Changed }) {
   return (
     <dl className="values">
       {some.map(([label, { a, b }]) => (
-        <Fragment key={label}><dt>{label}</dt><dd>{a === null ? none : <Breakable text={a} />} <span aria-label="is now">→</span> <strong>{b === null ? none : <Breakable text={b} />}</strong></dd></Fragment>
+        <Fragment key={label}><dt>{label}</dt><dd>{a === null ? none : <Breakable text={a} />} <Arrow label="is now" /> <strong>{b === null ? none : <Breakable text={b} />}</strong></dd></Fragment>
       ))}
       {changes.size > FEW && <dd className="muted more">and {changes.size - FEW} more</dd>}
     </dl>

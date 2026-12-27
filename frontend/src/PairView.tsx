@@ -1,11 +1,12 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { call, type Index, type Page, type Project, type Row, search, type Table, type Variant, variantPath } from './api'
 import { CellText, Sources } from './ObjectView'
+import { PairCode } from './PairCode'
 import { ChooseOther, useOther } from './Other'
 import { go, href, type Route, tableHref } from './route'
 import { pairs, placesOf, topicsOf, type Value } from './topics'
-import { Breakable, ErrorText, number } from './ui'
+import { Arrow, Breakable, ErrorText, number } from './ui'
 import type { Place } from './VariantPage'
 
 const MOST = 12
@@ -51,8 +52,8 @@ export function PairView({ path, route, data, table, project, variant, position,
   const otherRoute: Route = { ...route, project: other.project?.id, variant: other.variant?.id }
   return (
     <div className="page object">
-      <div className="tools"><a href={tableHref(route, table.id, position)}>← {a.n || `No. ${a.i}`}</a></div>
-      <h1>Compare {table.title.toLowerCase().startsWith('dtc') ? 'DTCs' : table.title.toLowerCase()}</h1>
+      <div className="tools"><a className="back" href={tableHref(route, table.id, position)}><Arrow back />{a.n || `No. ${a.i}`}</a></div>
+      <h1>Compare {table.title.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase())}</h1>
       <div className="pick">
         <div><span className="muted">{project.name}, {variant.name}</span><strong className="wrap">{a.n || `No. ${a.i}`}</strong></div>
         <div>
@@ -64,7 +65,12 @@ export function PairView({ path, route, data, table, project, variant, position,
       {otherData && !otherTable && <p className="empty">The other variant has no such objects.</p>}
       {elsewhere && to === null && namesake.data && found === undefined && <p className="muted">There is no {a.n} in the other variant. Choose another one.</p>}
       {b && otherTable && otherData && (
-        <SideBySide one={{ name: elsewhere ? `${project.name}, ${variant.name}` : '', table, row: a, route, data, show }} two={{ name: elsewhere ? `${other.project!.name}, ${other.variant!.name}` : '', table: otherTable, row: b, route: otherRoute, data: otherData, show: (place) => show({ ...place, path: otherPath, open: href(otherRoute.project, otherRoute.variant, 'source', { file: place.file, line: place.line }) }) }} />
+        <SideBySide one={{ name: elsewhere ? `${project.name}, ${variant.name}` : '', table, row: a, route, data, show }} two={{ name: elsewhere ? `${other.project!.name}, ${other.variant!.name}` : '', table: otherTable, row: b, route: otherRoute, data: otherData, show: (place) => show({ ...place, path: otherPath, open: href(otherRoute.project, otherRoute.variant, 'source', { file: place.file, line: place.line }) }) }}
+          code={(all, one, two) => (
+            <PairCode project={project.id} all={all} one={one} two={two}
+              query={{ a: variant.id, b: other.variant?.id ?? variant.id, other: elsewhere ? other.project?.id : undefined, id: table.id, row: position, to: to! }}
+              whole={elsewhere ? (id) => href(route.project, route.variant, 'compare', { in: other.project?.id, with: other.variant?.id, tab: 'files', file: id }) : undefined} />
+          )} />
       )}
     </div>
   )
@@ -95,7 +101,7 @@ function Pick({ path, table, chosen, onChoose }: { path: string; table: Table; c
 
 interface Side { name: string; table: Table; row: Row; route: Route; data: Index; show: (place: Place) => void }
 
-function SideBySide({ one, two }: { one: Side; two: Side }) {
+function SideBySide({ one, two, code }: { one: Side; two: Side; code: (all: boolean, one: Side, two: Side) => ReactNode }) {
   const [all, setAll] = useState(false)
   const topics = useMemo(() => {
     const [a, b] = [one, two].map(({ table, row }) => topicsOf(table, row)?.topics ?? placesOf(table, row)) as [ReturnType<typeof placesOf>, ReturnType<typeof placesOf>]
@@ -130,6 +136,7 @@ function SideBySide({ one, two }: { one: Side; two: Side }) {
           ))}
         </table>
       )}
+      {code(all, one, two)}
     </>
   )
 }

@@ -170,6 +170,10 @@ kbd { padding: 1px 5px; background: var(--raised); border: 1px solid var(--line)
 .top-facts > div { padding: 10px 14px; }
 .top-facts dt { color: var(--text-2); font-size: 13px; }
 .top-facts dd { font-size: 17px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.arrow { flex: none; vertical-align: -3px; }
+.back { display: inline-flex; align-items: center; gap: 8px; margin-left: -8px; padding: 4px 10px 4px 8px; border-radius: 4px; overflow-wrap: anywhere; }
+.back:hover { background: var(--on-soft); text-decoration: none; } .back .arrow { transition: transform .12s; } .back:hover .arrow { transform: translateX(-2px); }
+@media (prefers-reduced-motion: reduce) { .back .arrow { transition: none; } }
 .switch { display: flex; }
 .switch button { border-radius: 0; color: var(--text-2); }
 .switch button:first-child { border-radius: 4px 0 0 4px; } .switch button:last-child { margin-left: -1px; border-radius: 0 4px 4px 0; }
@@ -254,6 +258,9 @@ mark { background: #ffe08a; color: inherit; border-radius: 2px; } [data-theme='d
 .diff-row .sign { display: inline-block; width: 16px; user-select: none; }
 .diff-row .plus { background: var(--good-soft); } .diff-row .minus { background: var(--critical-soft); }
 .diff-row .plus mark, [data-theme='dark'] .diff-row .plus mark { background: var(--good-mark); } .diff-row .minus mark, [data-theme='dark'] .diff-row .minus mark { background: var(--critical-mark); }
+.pair-code { display: grid; gap: 12px; margin-top: 22px; } .pair-code h2, .pair-code h3 { margin: 0; } .pair-code .diff { overflow: hidden; } .pair-code .diff > header { padding: 8px 14px; }
+.diff-places { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 5px 14px; background: var(--raised); border-block: 1px solid var(--line); overflow-wrap: anywhere; } .diff-places.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; } .diff-places.two > :last-child { padding-left: 14px; }
+.two .diff-row > :nth-child(3) { border-left: 1px solid var(--line); }
 .gap { padding: 3px 14px; background: var(--raised); color: var(--text-2); font: 12.5px var(--font); }
 .tags { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 12px; font: 12.5px/17px var(--font); white-space: normal; } .tags a { padding: 0 7px; background: var(--plot); border: 1px solid var(--line); border-radius: 9px; }
 

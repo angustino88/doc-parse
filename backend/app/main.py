@@ -439,6 +439,14 @@ def get_changed_file(
     return diff.file(*results, id, code, context, start)
 
 
+@router.get("/projects/{project_id}/compare/code")
+def get_code_of_objects(
+    results: Pair, id: str, row: Annotated[int, Query(ge=0)], to: Annotated[int, Query(ge=0)]
+) -> list[dict]:  # fmt: skip
+    """The code of one object of each variant, next to each other."""
+    return diff.objects(*results, id, row, to)
+
+
 def _searched(entry: dict) -> str:
     texts = (f"{c['symbol']}.{c['name']} {c['a']} {c['b']}" for c in entry["changes"])
     return "\n".join((entry["name"], entry.get("to", ""), *texts)).lower()
