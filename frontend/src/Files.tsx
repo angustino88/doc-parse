@@ -25,7 +25,7 @@ export const useFiles = ({ project, query }: Sides) => useQuery({
 })
 
 export function Files({ sides }: { sides: Sides }) {
-  const { route, query } = sides
+  const { route } = sides
   const found = useFiles(sides)
   const [code, setCode] = useChoice('diff-code', true)
   const [reports, setReports] = useChoice('diff-reports', false)
@@ -39,7 +39,7 @@ export function Files({ sides }: { sides: Sides }) {
   const quiet = known.length - real.length
   const files = real.filter((f) => f.name.toLowerCase().includes(words.toLowerCase()))
   const chosen = files.find((f) => f.id === route.query.get('file')) ?? files[0]
-  const to = (id: string) => href(route.project, route.variant, 'compare', { in: query.other, with: query.b, tab: 'files', file: id })
+  const to = (id: string) => sides.page({ tab: 'files', file: id })
   const reviewed = real.filter((f) => done.has(mark(f))).length
   const next = chosen && files.slice(files.indexOf(chosen) + 1).find((f) => !done.has(mark(f)))
   return (

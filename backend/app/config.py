@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     max_file_bytes: int = 200 * MB
     max_files: int = 100_000
 
+    # Versions from before a refresh that each project keeps. A file that did not change needs no
+    # room again. With 0, a refresh keeps nothing.
+    keep_versions: int = Field(default=10, ge=0)
+
     # Servers with source code. All others are refused, so that nobody can use this server to reach
     # addresses in the own network. For GitHub Enterprise: '["github.com", "github.example.com"]'
     github_hosts: list[str] = ["github.com"]

@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, SecretStr
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app import browse, compare, diff, github, projects, refresh, related
+from app import browse, compare, diff, github, projects, refresh, related, versions
 from app.config import get_settings
 from app.errors import ToolError
 from app.export import Selection, changes, excel, json_file, word
@@ -85,6 +85,10 @@ class Refreshed(BaseModel):
     paths: list[str] = Field(max_length=100_000)  # of all files that the folder has now
 
 
+class Kept(BaseModel):
+    kept: bool
+
+
 class Read(BaseModel):
     variants: list[str] = Field(max_length=100)
 
@@ -96,8 +100,8 @@ def info() -> dict:
 
 
 @router.get("/projects")
-def list_projects() -> list[dict]:
-    return projects.everything()
+def list_projects(versions: bool = False) -> list[dict]:
+    return projects.everything(versions)
 
 
 @router.post("/projects")
@@ -170,7 +174,13 @@ def apply_update(project_id: str, update: str, body: Refreshed, request: Request
     project, changed, wanted = refresh.apply(project_id, update, body.paths)
     if wanted:
         request.app.state.work.submit(project_id, wanted)
-    return {"project": project, "changed": changed}
+    before = versions.before(project) if changed else None
+    return {"project": project, "changed": changed, "read": wanted, "before": before}
+
+
+@router.post("/projects/{project_id}/keep")
+def keep_version(project_id: str, body: Kept) -> dict:
+    return versions.keep(project_id, body.kept)
 
 
 @router.post("/projects/{project_id}/read")

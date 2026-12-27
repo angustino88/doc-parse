@@ -193,7 +193,7 @@ function Projects() {
       )}
       {deleting && (
         <Dialog title={`Delete “${deleting.name}”?`} onClose={() => setDeleting(null)}>
-          <p>The files and everything that was read from them are deleted for everybody who uses this server.</p>
+          <p>The files, their earlier versions, and everything that was read from them are deleted for everybody who uses this server.</p>
           <ErrorText error={remove.error} />
           <div className="buttons"><button className="danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting.id)}>Delete</button><button onClick={() => setDeleting(null)}>Keep it</button></div>
         </Dialog>

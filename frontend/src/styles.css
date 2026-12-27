@@ -61,6 +61,7 @@ progress { width: min(360px, 100%); height: 8px; }
 .top button.quiet, .top button.quiet:hover { background: none; color: var(--on-top); } .top :focus-visible { outline-color: var(--on-top); }
 .brand { display: flex; align-items: center; gap: 8px; color: inherit; font-size: 16px; font-weight: 600; white-space: nowrap; }
 .top button:disabled { opacity: .55; }
+.top .button { background: none; border-color: var(--top-line); color: var(--on-top); } .refresh-says a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .refresh-says { overflow: hidden; color: var(--on-top); text-overflow: ellipsis; white-space: nowrap; opacity: .85; } .refresh-says.bad { color: #ff9d96; opacity: 1; }
 .top-slot { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
 .project-name { font-weight: 500; }

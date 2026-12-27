@@ -41,7 +41,11 @@ Links to the project stay the same.
   browser allows it, reloading the page (F5) is enough. After a restart of the browser, it can ask again.
 - Other browsers cannot remember it, so **Refresh** asks for the folder each time. The same is true for a project
   from an archive, or from before this version, the first time.
-- A refresh replaces the files. To compare with the version before, upload it as a project of its own first.
+- Each refresh keeps the version before. **What changed** next to the button compares the two, and **Changes** starts
+  with this comparison too. If you refresh while you look at a comparison, it stays with the same old version.
+- **Version 3** at the top lists all of them, to open one or to see what changed since then. The last 10 stay
+  (`KEEP_VERSIONS`). Tick **Keep** for one that must stay longer, such as a release. A file that did not change needs
+  no room on the disk again.
 - A file or object that was ticked off as reviewed loses its mark when it changed.
 
 Every folder inside a folder `gen` is one variant:
@@ -177,7 +181,8 @@ may write to, such as `--user "$(id -u)" -v "$PWD/out:/out"`.
 why it only listens on this PC (`BIND_ADDRESS=127.0.0.1`). For more people, put it behind a proxy
 that has a login and HTTPS, and set `ALLOWED_HOSTS` to the name of the page.
 
-Uploaded code stays in the Docker volume `doc-parse_data` until its project is deleted. A token for GitHub
+Uploaded code stays in the Docker volume `doc-parse_data` until its project is deleted, also the code of earlier
+versions. A token for GitHub
 is used once, kept only in the memory, and never written to the disk or the log.
 
 ## Develop
@@ -209,7 +214,7 @@ Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` 
 | `cli.py` | The command line |
 | `intake.py`, `github.py` | Uploads and downloads, with their limits |
 | `projects.py`, `main.py` | Projects and the API |
-| `refresh.py` | New versions of the files of a project |
+| `refresh.py`, `versions.py` | New files for a project, and its versions from before |
 | `sample.py` | The invented example, which the tests use too |
 
 This repository has only invented data. Do not commit real configuration, also not for a test: add the

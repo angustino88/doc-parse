@@ -7,6 +7,7 @@ import { go, href, type Route } from './route'
 import { from } from './Start'
 import { ErrorText } from './ui'
 import { VariantPage } from './VariantPage'
+import { Versions } from './Versions'
 
 export function ProjectPage({ route }: { route: Route }) {
   const id = route.project!
@@ -25,6 +26,9 @@ export function ProjectPage({ route }: { route: Route }) {
     if (seen.current && seen.current.refreshed !== refreshed) client.removeQueries({ type: 'inactive' })
     seen.current = { refreshed }
   }, [client, loaded, refreshed])
+  // The lists of what can be compared say which variants were read
+  const status = project.data?.status
+  useEffect(() => { if (status) void client.invalidateQueries({ queryKey: ['projects'] }) }, [client, status, refreshed])
   const variants = project.data?.variants ?? []
   const chosen = variants.find((v) => v.id === route.variant)
   const first = variants.find((v) => v.status === 'ready')
@@ -59,7 +63,9 @@ function Head({ project, route }: { project: Project; route: Route }) {
           {project.variants.map((v) => <option key={v.id} value={v.id}>{v.name}{v.status === 'ready' ? '' : v.status === 'failed' ? ' (failed)' : ' (not read)'}</option>)}
         </select>
       )}
-      {project.source.kind === 'upload' && <Refresh key={project.id} project={project} />}
+      {project.of ? <a className="button" href={href(project.of, route.variant)}>Go to the current version</a> : project.source.kind === 'upload' && (
+        <><Refresh key={project.id} project={project} variant={route.variant} /><Versions project={project} variant={route.variant} /></>
+      )}
     </>, slot)
 }
 

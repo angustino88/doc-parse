@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO
 
+from app import versions
 from app.config import get_settings
 from app.errors import ToolError
 from app.intake import Store, clear, safe_path
@@ -49,7 +50,7 @@ def _checksum(path: Path) -> str:
 
 def _open(project_id: str) -> dict:
     project = load(project_id)
-    if project["source"]["kind"] != "upload":
+    if project["source"]["kind"] != "upload" or "of" in project:
         raise ToolError("Only a project that was uploaded can get new files.", 409)
     if project["status"] in ("uploading", "working"):
         raise ToolError("This project is being read just now.", 409)
@@ -105,7 +106,11 @@ def apply(project_id: str, update: str, paths: list[str]) -> tuple[dict, int, li
         found = variants_in(sorted(after), project["source"].get("folder", ""))
         entries, wanted = _entries(project, found, before, after, changed)
         left = {v["id"] for v in project["variants"]} - {v["id"] for v in entries}
+        if project["status"] == "ready":  # else it is not a version that somebody has seen
+            versions.add(path, project)
+            project["number"] = project.get("number", 1) + 1
         project |= {
+            "changed": len(changed) + len(gone),
             "variants": entries, "files": len(after), "size": size, "error": "",
             "refreshed": datetime.now(UTC).isoformat(timespec="seconds"),
             # If the server stops from here on, it reads them when it starts again
@@ -124,6 +129,7 @@ def apply(project_id: str, update: str, paths: list[str]) -> tuple[dict, int, li
         for variant in left:
             clear(path / "results" / variant)
         clear(staged.parent)
+        versions.prune(project_id)
     return project, len(changed) + len(gone), wanted
 
 

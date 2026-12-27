@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Fragment, useState } from 'react'
 import { type Change, type Changed, call, type Difference, type Kind, type Page, type Project, reportAddress, search, type Variant } from './api'
-import { ChooseOther, useOther } from './Other'
+import { ChooseOther, familyOf, inOrder, isBefore, useOther } from './Other'
 import { Files, useFiles } from './Files'
 import { useReviewed } from './reviewed'
 import { go, href, type Route, tableHref } from './route'
@@ -14,15 +14,22 @@ const FEW = 6
 /** This variant against another one, of this upload or of another one. */
 export function Compare({ project, variant, route }: { project: Project; variant: Variant; route: Route }) {
   const other = useOther(route, project, variant, false)
-  const query = { a: variant.id, b: other.variant?.id, other: other.project?.id }
+  // From an earlier version to a later one, also when somebody looks at the later one
+  const older = isBefore(other.project, project)
+  const [from, till] = inOrder(older, { project, variant }, { project: other.project, variant: other.variant })
+  const query = { a: from.variant?.id, b: till.variant?.id, other: till.project?.id }
+  const choice = { in: other.project?.id, with: other.variant?.id }
   const sides: Sides = {
-    project: project.id, query, route, key: [project.id, variant.id, other.project?.id, other.variant?.id].join(' '),
-    other: { ...route, project: other.project?.id, variant: other.variant?.id },
-    names: other.project?.id === project.id ? [variant.name, other.variant?.name ?? ''] : [`${project.name}, ${variant.name}`, `${other.project?.name}, ${other.variant?.name}`],
+    project: from.project?.id ?? '', query, key: [from.project?.id, from.variant?.id, till.project?.id, till.variant?.id].join(' '),
+    route: { ...route, project: from.project?.id, variant: from.variant?.id },
+    other: { ...route, project: till.project?.id, variant: till.variant?.id },
+    names: other.project?.id === project.id ? [variant.name, other.variant?.name ?? ''] : [`${from.project?.name}, ${from.variant?.name}`, `${till.project?.name}, ${till.variant?.name}`],
+    page: (values) => href(project.id, variant.id, 'compare', { ...choice, ...values }),
+    pair: (id, a, b) => { const [row, to] = inOrder(older, a, b); return href(project.id, variant.id, 'pair', { id, row, ...choice, to }) },
   }
   const result = useQuery({
-    queryKey: ['compare', project.id, query],
-    queryFn: () => call<Difference>(`/projects/${project.id}/compare${search(query)}`),
+    queryKey: ['compare', sides.project, query],
+    queryFn: () => call<Difference>(`/projects/${sides.project}/compare${search(query)}`),
     enabled: !!other.variant,
     staleTime: Infinity,
   })
@@ -30,7 +37,9 @@ export function Compare({ project, variant, route }: { project: Project; variant
   if (!other.loaded) return <ErrorText error={other.error} />
   if (!other.variant) return <div className="page"><h1>Changes</h1><p className="muted">This needs a second variant that was read. Upload other files on the first page, or choose another variant of this upload at the top.</p></div>
   const tab = route.query.get('tab') ?? 'objects'
-  const to = (name: string) => href(project.id, variant.id, 'compare', { in: other.project!.id, with: other.variant!.id, tab: name })
+  const sameFamily = other.project!.id !== project.id && familyOf(other.project!) === familyOf(project)
+  const own = <strong className="wrap">{project.name}, {variant.name}</strong>
+  const choose = <ChooseOther other={other} own={project} onChange={(p, v) => go(href(project.id, variant.id, 'compare', { in: p, with: v, tab, id: route.query.get('id') ?? undefined }), true)} />
   const sum = (count: (k: Kind) => number) => result.data?.objects.reduce((all, k) => all + count(k), 0)
   const tabs: [string, string, number | undefined][] = [
     ['objects', 'Objects', sum(differing)],
@@ -44,17 +53,17 @@ export function Compare({ project, variant, route }: { project: Project; variant
         <h1>Changes</h1>
         <span className="spacer" />
         <span className="muted">Report</span>
-        <a className="button" download title="Every difference in a line of its own, with room for the result of the review" href={reportAddress(project.id, query, 'xlsx')}>Excel</a>
-        <a className="button" download title="To read and print, or to import into Confluence" href={reportAddress(project.id, query, 'docx')}>Word</a>
-        <a className="button" href={href(other.project!.id, other.variant.id, 'compare', { in: project.id, with: variant.id, tab })}>Swap</a>
+        <a className="button" download title="Every difference in a line of its own, with room for the result of the review" href={reportAddress(sides.project, query, 'xlsx')}>Excel</a>
+        <a className="button" download title="To read and print, or to import into Confluence" href={reportAddress(sides.project, query, 'docx')}>Word</a>
+        {!sameFamily && <a className="button" href={href(other.project!.id, other.variant.id, 'compare', { in: project.id, with: variant.id, tab })}>Swap</a>}
       </div>
       <div className="from-to">
-        <div><span className="muted">From</span><strong className="wrap">{project.name}, {variant.name}</strong></div>
+        <div><span className="muted">From</span>{older ? choose : own}</div>
         <span className="muted"><Arrow /></span>
-        <div><span className="muted">To</span><ChooseOther other={other} own={project} onChange={(p, v) => go(href(project.id, variant.id, 'compare', { in: p, with: v, tab, id: route.query.get('id') ?? undefined }), true)} /></div>
+        <div><span className="muted">To</span>{older ? own : choose}</div>
       </div>
       <nav className="tabs" aria-label="Kinds of changes">
-        {tabs.map(([name, title, count]) => <a key={name} href={to(name)} aria-current={tab === name ? 'page' : undefined}>{title} {count !== undefined && <span className="badge">{number(count)}</span>}</a>)}
+        {tabs.map(([name, title, count]) => <a key={name} href={sides.page({ tab: name })} aria-current={tab === name ? 'page' : undefined}>{title} {count !== undefined && <span className="badge">{number(count)}</span>}</a>)}
       </nav>
       <ErrorText error={result.error} />
       {tab === 'files' ? <Files key={sides.key} sides={sides} /> : result.isPending ? <p className="muted">Comparing…</p> : result.data && (
@@ -105,15 +114,17 @@ function Tables({ data, names }: { data: Difference; names: [string, string] }) 
 }
 
 /** Both variants, and how the page calls them. The key is for what was reviewed of this pair. */
-export interface Sides { project: string; query: Record<string, string | undefined>; route: Route; other: Route; key: string; names: [string, string] }
+export interface Sides { project: string; query: Record<string, string | undefined>; route: Route; other: Route; key: string; names: [string, string]
+  /** Addresses of this comparison, and of two of its objects: the one before and the one after */
+  page: (values: Record<string, string | undefined>) => string; pair: (id: string, a: number, b: number) => string }
 
 function Objects({ kinds, sides }: { kinds: Kind[]; sides: Sides }) {
-  const { route, query } = sides
+  const { route } = sides
   const differs = (k: Kind) => differing(k) > 0
   const asked = kinds.find((k) => k.id === route.query.get('id'))
   const chosen = asked ?? kinds.find((k) => k.id === 'Overview.Events' && differs(k)) ?? kinds.find(differs)
   const state = asked ? route.query.get('state') ?? '' : ''
-  const to = (id: string, only?: string) => href(route.project, route.variant, 'compare', { in: query.other, with: query.b, id, state: only })
+  const to = (id: string, only?: string) => sides.page({ id, state: only })
   return (
     <>
       <p className="muted">Found again by their name. A number that only moved, because another object came before it, is no change. One with another name counts as renamed if it kept its DTC code, its CAN ID or its persistent ID, or if its name and its values are close.</p>
@@ -161,7 +172,7 @@ function Changes({ kind, state, sides }: { kind: Kind; state: string; sides: Sid
           <tbody>{rows.map((r) => (
             <tr key={`${r.a} ${r.b}`} className={done.has(mark(kind.id, r)) ? 'done' : undefined}>
               <td className="tick"><input type="checkbox" checked={done.has(mark(kind.id, r))} onChange={() => toggle(mark(kind.id, r))} aria-label={`${r.name} is reviewed`} /></td>
-              <td><a href={r.a !== null && r.b !== null ? pairHref(sides, kind.id, r.a, r.b) : r.a !== null ? tableHref(sides.route, kind.id, r.a) : tableHref(sides.other, kind.id, r.b!)}><Breakable text={r.name} />{r.to && <> <Arrow /> <Breakable text={r.to} /></>}</a>{r.why && <div className="muted small">{r.why}</div>}</td>
+              <td><a href={r.a !== null && r.b !== null ? sides.pair(kind.id, r.a, r.b) : r.a !== null ? tableHref(sides.route, kind.id, r.a) : tableHref(sides.other, kind.id, r.b!)}><Breakable text={r.name} />{r.to && <> <Arrow /> <Breakable text={r.to} /></>}</a>{r.why && <div className="muted small">{r.why}</div>}</td>
               <td><span className={`chip ${r.state}`}>{STATES[r.state]}</span></td>
               <td><Values id={kind.id} row={r} /></td>
             </tr>
@@ -176,8 +187,6 @@ function Changes({ kind, state, sides }: { kind: Kind; state: string; sides: Sid
 }
 
 const mark = (id: string, r: Changed) => `${id} ${r.a} ${r.b} ${r.print}`
-const pairHref = ({ route, query }: Sides, id: string, a: number, b: number) =>
-  href(route.project, route.variant, 'pair', { id, row: a, in: query.other, with: query.b, to: b })
 
 /** Several files can say the same thing about an object. Here, the first one is enough. */
 function Values({ id, row }: { id: string; row: Changed }) {

@@ -26,6 +26,7 @@ services:
       GITHUB_HOSTS: ${GITHUB_HOSTS:-["github.com"]}
       WORKERS: ${WORKERS:-2}
       WORD_ROWS: ${WORD_ROWS:-60}
+      KEEP_VERSIONS: ${KEEP_VERSIONS:-10}
       HTTPS_PROXY: ${HTTPS_PROXY:-}
       NO_PROXY: ${NO_PROXY:-}
       # Docker can have an own proxy in ~/.docker/config.json. It sets these names in small letters,

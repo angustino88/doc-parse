@@ -8,6 +8,8 @@ export interface Variant {
 }
 export interface Project {
   id: string; name: string; created: string; refreshed?: string
+  /** Which version it is, and how many files are different from the one before. `of`: this is an earlier version of that project */
+  number?: number; changed?: number; of?: string; kept?: boolean
   source: { kind: 'upload' | 'github' | 'example'; label?: string; address?: string; ref?: string; commit?: string; folder?: string }
   status: 'uploading' | 'working' | 'ready' | 'failed'; step: string; progress: number; error: string
   files: number; variants: Variant[]
