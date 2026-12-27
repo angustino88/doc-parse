@@ -50,7 +50,9 @@ def _grid(document, heads: list[str], rows: list[list[str]], shares: list[int], 
         for side in ("top", "left", "bottom", "right", "insideH", "insideV")
     )
     body = "".join(
-        "<w:tr>" + "".join(_cell(t, w, limit=limit) for t, w in zip(row, widths)) + "</w:tr>"
+        "<w:tr><w:trPr><w:cantSplit/></w:trPr>"
+        + "".join(_cell(t, w, limit=limit) for t, w in zip(row, widths))
+        + "</w:tr>"
         for row in rows
     )
     head = "".join(_cell(t, w, True) for t, w in zip(heads, widths))

@@ -1,0 +1,55 @@
+name: doc-parse
+
+services:
+  web:
+    container_name: doc-parse-web
+    image: doc-parse-web
+    build:
+      context: .
+      dockerfile: infra/web.Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8090}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  backend:
+    container_name: doc-parse-backend
+    image: doc-parse-backend
+    build:
+      context: .
+      dockerfile: infra/backend.Dockerfile
+    restart: unless-stopped
+    environment:
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-["localhost", "127.0.0.1"]}
+      GITHUB_HOSTS: ${GITHUB_HOSTS:-["github.com"]}
+      WORKERS: ${WORKERS:-2}
+      WORD_ROWS: ${WORD_ROWS:-60}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
+      # Docker can have an own proxy in ~/.docker/config.json. It sets these names in small letters,
+      # which would win over the two above.
+      https_proxy: ${HTTPS_PROXY:-}
+      no_proxy: ${NO_PROXY:-}
+      CA_FILE: /etc/company-ca.crt
+    volumes:
+      - ${DATA_PATH:-data}:/data
+      - type: bind
+        source: ${COMPANY_CA_FILE:-./infra/no-company-ca.crt} # an empty file
+        target: /etc/company-ca.crt
+        read_only: true
+        bind:
+          create_host_path: false # a wrong path is an error, not a new folder
+    mem_limit: ${BACKEND_MEMORY:-4g}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # Not with urllib: behind a company proxy, Docker sets http_proxy in the containers, and
+      # urllib would then ask the proxy for localhost.
+      test: ["CMD", "python", "-c", "import http.client as h; c = h.HTTPConnection('127.0.0.1', 8000, timeout=5); c.request('GET', '/api/health'); assert c.getresponse().status == 200"]
+      interval: 5s
+      start_period: 60s
+
+volumes:
+  data:

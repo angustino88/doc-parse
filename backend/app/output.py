@@ -43,6 +43,7 @@ def save(result: Configuration, root: Path, folder: Path) -> dict:
                 "title": table.title, "rows": len(table.rows), "problems": table.problems,
                 "columns": [asdict(c) for c in table.columns],
                 "arrays": sum(1 for _ in table.arrays) if table.title else 0,
+                "named": any(r.name for r in table.rows), "second": any(r.more for r in table.rows),
             }
         )  # fmt: skip
         names += [[number, i, r.name] for i, r in enumerate(table.rows) if r.name]

@@ -97,6 +97,8 @@ def arxml_tables(path: Path, name: str) -> list[Table]:
         names: dict[str, None] = {}
         for _path, values in found:
             names |= dict.fromkeys(values)
+        if not names:  # it only holds others, which have tables of their own
+            continue
         columns = [Column(_short(n, kind, module), "struct") for n in names]
         rows = []
         for index, (container_path, values) in enumerate(found):

@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     # Names that the page is opened with. Another name is refused: there is no login, and a foreign
     # web page could otherwise give itself the address of this server and read everything.
     allowed_hosts: list[str] = ["localhost", "127.0.0.1"]
-    # Projects that are read at the same time. Each needs a CPU core and up to about 2 GB.
+    # Projects that are read at the same time. Each needs a CPU core and some hundred MB.
     workers: int = Field(default=2, ge=1)
 
     max_upload_bytes: int = 1000 * MB  # of one project, as it is sent

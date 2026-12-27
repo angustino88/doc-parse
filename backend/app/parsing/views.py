@@ -135,7 +135,7 @@ def can_receive(links: Links) -> Table | None:
             number(_count(signals, target)),
         ]))  # fmt: skip
     return _made(
-        "CAN_receive", "Received CAN messages, and which module gets them",
+        "CAN_receive", "Received CAN messages",
         ["CAN ID", "ID type", "Length", "Controller", "CanIf PDU", "Goes to", "PDU there",
          "Signals"], rows,
     )  # fmt: skip
@@ -163,7 +163,7 @@ def can_send(links: Links) -> Table | None:
             number(_count(signals, target)),
         ]))  # fmt: skip
     return _made(
-        "CAN_send", "Sent CAN messages, and which module they are from",
+        "CAN_send", "Sent CAN messages",
         ["CAN ID", "ID type", "Length", "Controller", "CanIf PDU", "Comes from", "PDU there",
          "Signals"], rows,
     )  # fmt: skip
@@ -234,7 +234,7 @@ def com_signals(links: Links) -> Table | None:
                 signals.jump(row, "row"),
             ]))  # fmt: skip
     return _made(
-        "Signals", "All signals with their I-PDU and place",
+        "Signals", "Signals",
         ["Direction", "I-PDU", "Bit position", "Bit size", "Initial value", "In Com"], rows,
     )  # fmt: skip
 
@@ -268,7 +268,7 @@ def dem_events(links: Links) -> Table | None:
         ]))  # fmt: skip
     extra = [f"{p.table.symbol}.{c.name}" for p in others for c in p.table.columns]
     return _made(
-        "Events", "Diagnostic events with their DTC and settings",
+        "Events", "Diagnostic events",
         ["Event ID", "DTC", "DTC code", *[name for _, name in parts], *extra], rows,
     )  # fmt: skip
 
@@ -303,7 +303,7 @@ def nvm_blocks(links: Links) -> Table | None:
             blocks.cell(row, "stFlags"), blocks.cell(row, "TypeCrc"),
         ]))  # fmt: skip
     return _made(
-        "NVRAM_blocks", "NVRAM blocks and where they are in the flash",
+        "NVRAM_blocks", "NVRAM blocks",
         ["Block ID", "Persistent ID", "Bytes", "Bytes stored", "Fee block", "Fee length",
          "NV blocks", "Management", "Flags", "CRC"], rows,
     )  # fmt: skip
@@ -331,7 +331,7 @@ def fim_links(links: Links, numbers: Callable[[str], dict[int, str]]) -> Table |
                 mask.cells[0] if mask else None,
             ]))  # fmt: skip
     return _made(
-        "Inhibitions", "Which event blocks which function",
+        "Inhibitions", "Functions blocked by events",
         ["Event ID", "FID", "Function", "Mask"], rows,
     )  # fmt: skip
 
