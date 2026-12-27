@@ -1,0 +1,332 @@
+import logging
+import re
+import tempfile
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, Depends, FastAPI, Query, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field, SecretStr
+from starlette.background import BackgroundTask
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from app import github, projects
+from app.config import get_settings
+from app.errors import ToolError
+from app.export import Selection, excel, json_file, word
+from app.output import Result
+from app.parsing.source import SourceFile
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+EXPORTS = {
+    "xlsx": (excel.write, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    "docx": (word.write, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    "json": (json_file.write, "application/json"),
+}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    projects.root().mkdir(parents=True, exist_ok=True)
+    app.state.work = projects.Work()
+    app.state.work.resume()
+    yield
+    app.state.work.stop()
+
+
+def same_origin(request: Request) -> None:
+    """Another web page in the same browser must not upload or delete anything."""
+    origin = request.headers.get("origin")
+    if request.method in ("GET", "HEAD") or not origin:
+        return
+    if urlsplit(origin).netloc.lower() != request.headers.get("host", "").lower():
+        raise ToolError("This request comes from another page.", 403)
+
+
+app = FastAPI(
+    title="Doc Parse API",
+    version="0.1.0",
+    lifespan=lifespan,
+    docs_url="/api/docs",
+    openapi_url="/api/openapi.json",
+)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=get_settings().allowed_hosts)
+router = APIRouter(prefix="/api/v1", dependencies=[Depends(same_origin)])
+
+
+@app.exception_handler(ToolError)
+def tool_error(_request: Request, error: ToolError) -> JSONResponse:
+    return JSONResponse({"detail": error.message}, error.status)
+
+
+@app.get("/api/health")
+def health() -> dict:
+    return {"status": "ok"}
+
+
+class NewProject(BaseModel):
+    name: str = Field(max_length=200)
+    label: str = Field(default="", max_length=300)  # what was chosen: a folder or a file
+
+
+class NewFromGitHub(BaseModel):
+    address: str = Field(max_length=2000)
+    ref: str = Field(default="", max_length=250)
+    folder: str = Field(default="", max_length=1000)
+    token: SecretStr = SecretStr("")
+
+
+class Read(BaseModel):
+    variants: list[str] = Field(max_length=100)
+
+
+@router.get("/info")
+def info() -> dict:
+    settings = get_settings()
+    return {"github_hosts": settings.github_hosts, "max_upload_bytes": settings.max_upload_bytes}
+
+
+@router.get("/projects")
+def list_projects() -> list[dict]:
+    return projects.everything()
+
+
+@router.post("/projects")
+def new_project(body: NewProject) -> dict:
+    return projects.create(body.name, {"kind": "upload", "label": body.label})
+
+
+@router.post("/projects/github")
+def from_github(body: NewFromGitHub, request: Request) -> dict:
+    found = github.repository(body.address)
+    source = {
+        "kind": "github", "address": f"https://{found.host}/{found.owner}/{found.name}",
+        "ref": body.ref.strip(), "folder": body.folder.strip().strip("/"),
+    }  # fmt: skip
+    if found.rest and not source["ref"]:
+        source["address"] += f"/tree/{found.rest}"
+    project = projects.create(found.name, source)
+    return request.app.state.work.start(
+        project["id"], token=body.token.get_secret_value().strip()
+    )  # fmt: skip
+
+
+@router.post("/projects/example")
+def example(request: Request) -> dict:
+    project = projects.create("Example", {"kind": "example", "label": "Invented files"})
+    return request.app.state.work.start(project["id"])
+
+
+@router.get("/projects/{project_id}")
+def get_project(project_id: str) -> dict:
+    return projects.load(project_id)
+
+
+@router.delete("/projects/{project_id}", status_code=204)
+def delete_project(project_id: str) -> None:
+    projects.delete(project_id)
+
+
+@router.post("/projects/{project_id}/files")
+def add_files(project_id: str, files: list[UploadFile]) -> dict:
+    return projects.receive(
+        project_id, [(f.filename or "", f.file, f.size or 0) for f in files]
+    )  # fmt: skip
+
+
+@router.post("/projects/{project_id}/start")
+def start(project_id: str, request: Request) -> dict:
+    if projects.load(project_id)["status"] != "uploading":
+        raise ToolError("This project was already started.", 409)
+    return request.app.state.work.start(project_id)
+
+
+@router.post("/projects/{project_id}/read")
+def read_variants(project_id: str, body: Read, request: Request) -> dict:
+    known = {v["id"] for v in projects.load(project_id)["variants"]}
+    if not body.variants or not set(body.variants) <= known:
+        raise ToolError("This variant is not in the project.", 404)
+    return request.app.state.work.start(project_id, body.variants)
+
+
+# What was read
+
+
+def result_of(project_id: str, variant: str) -> Result:
+    folder = projects.folder(project_id)
+    entry = next((v for v in projects.load(project_id)["variants"] if v["id"] == variant), None)
+    path = folder / "results" / variant if entry else None
+    if path is None or not (path / "index.json").is_file():
+        raise ToolError("This variant was not read yet.", 404)
+    return Result(path)
+
+
+Found = Annotated[Result, Depends(result_of)]
+_VARIANT = "/projects/{project_id}/variants/{variant}"
+Offset = Annotated[int, Query(ge=0)]
+Limit = Annotated[int, Query(ge=1, le=1000)]
+
+
+@router.get(_VARIANT)
+def get_variant(result: Found) -> dict:
+    return {k: v for k, v in result.index.items() if k != "source_files"}
+
+
+@router.get(_VARIANT + "/table")
+def get_table(
+    result: Found,
+    id: str,
+    q: str = "",
+    sort: int | None = None,  # a column, or -1 for the name
+    down: bool = False,
+    offset: Offset = 0,
+    limit: Limit = 200,
+) -> dict:
+    if id not in result.numbers:
+        raise ToolError("This table is not in the variant.", 404)
+    rows = [{"p": position, **row} for position, row in enumerate(result.rows(id))]
+    if words := q.lower().split():
+        rows = [row for row in rows if _has(row, words)]
+    if sort is not None:
+        rows.sort(key=lambda row: _order(row, sort), reverse=down)
+    return {"total": len(rows), "rows": rows[offset : offset + limit]}
+
+
+def _has(row: dict, words: list[str]) -> bool:
+    text = [row["n"], row.get("m", ""), row.get("a", "")]
+    for cell in row["c"]:
+        if cell:
+            text.append(cell["r"])
+            value = cell.get("v")
+            if isinstance(value, int) and not isinstance(value, bool):
+                text += [str(value), hex(value)]
+            elif isinstance(value, str):
+                text.append(value)
+    whole = "\n".join(text).lower()
+    return all(word in whole for word in words)
+
+
+def _order(row: dict, column: int) -> tuple:
+    """Numbers before texts, and nothing at the end."""
+    if column < 0:
+        return (1, 0, row["n"].lower()) if row["n"] else (2, 0, "")
+    cell = row["c"][column] if column < len(row["c"]) else None
+    if cell is None:
+        return 2, 0, ""
+    value = cell.get("v")
+    if isinstance(value, int | float):
+        return 0, value, ""
+    return 1, 0, str(value if isinstance(value, str) else cell["r"]).lower()
+
+
+@router.get(_VARIANT + "/macros")
+def get_macros(
+    result: Found, module: str = "", q: str = "", kind: str = "", offset: Offset = 0,
+    limit: Limit = 200,
+) -> dict:  # fmt: skip
+    words = q.lower().split()
+    found = [
+        m for m in result.macros
+        if (not module or m["module"] == module) and (not kind or m["kind"] == kind)
+        and all(w in f"{m['name']} {m['raw']} {m.get('comment', '')}".lower() for w in words)
+    ]  # fmt: skip
+    return {"total": len(found), "rows": found[offset : offset + limit]}
+
+
+@router.get(_VARIANT + "/diagnostics")
+def get_diagnostics(result: Found) -> list[dict]:
+    return result.diagnostics
+
+
+@router.get(_VARIANT + "/search")
+def search(result: Found, q: Annotated[str, Query(min_length=2, max_length=200)]) -> dict:
+    """Names of tables, rows and macros. Within one table, its filter also finds values."""
+    words = q.lower().split()
+
+    def fits(text: str) -> bool:
+        text = text.lower()
+        return all(word in text for word in words)
+
+    tables = result.index["tables"]
+    rows = [
+        {"table": tables[number]["id"], "row": position, "name": name}
+        for number, position, name in result.names
+        if fits(name)
+    ]
+    macros = [m for m in result.macros if fits(m["name"])]
+    return {
+        "tables": [t["id"] for t in tables if fits(t["symbol"])][:20],
+        "rows": rows[:100],
+        "rows_total": len(rows),
+        "macros": macros[:30],
+        "macros_total": len(macros),
+    }
+
+
+@router.get(_VARIANT + "/source")
+def source_lines(
+    project_id: str, result: Found, file: str, line: Annotated[int, Query(ge=1)]
+) -> dict:  # fmt: skip
+    """Some lines around a place, to compare what was read with what is there."""
+    root = projects.folder(project_id) / "source"
+    path = (root / file).resolve()
+    if not path.is_relative_to(root.resolve()) or not path.is_file():
+        raise ToolError("This file is not in the project.", 404)
+    first = max(1, line - 12)
+    lines = SourceFile(root, file).text.split("\n")[first - 1 : line + 40]
+    return {"file": file, "first": first, "lines": [text[:1000] for text in lines]}
+
+
+@router.get("/projects/{project_id}/compare")
+def compare(project_id: str, a: str, b: str) -> dict:
+    """Sizes of tables, and settings that are not the same in two variants."""
+    one, two = result_of(project_id, a), result_of(project_id, b)
+    sizes = [{t["id"]: t["rows"] for t in r.index["tables"]} for r in (one, two)]
+    tables = [
+        {"id": id, "a": sizes[0].get(id), "b": sizes[1].get(id)}
+        for id in {**sizes[0], **sizes[1]}
+    ]  # fmt: skip
+    settings = []
+    for r in (one, two):
+        found: dict[tuple[str, str], str] = {}
+        for macro in r.macros:
+            if macro["kind"] in ("switch", "value", "empty"):
+                value = macro.get("value", macro["raw"])
+                text = macro["raw"] if macro["kind"] == "switch" else str(value)
+                found.setdefault((macro["module"], macro["name"]), text or "defined")
+        settings.append(found)
+    macros = [
+        {"module": key[0], "name": key[1], "a": settings[0].get(key), "b": settings[1].get(key)}
+        for key in {**settings[0], **settings[1]}
+        if settings[0].get(key) != settings[1].get(key)
+    ]
+    return {"tables": tables, "macros": macros[:5000], "macros_total": len(macros)}
+
+
+@router.get(_VARIANT + "/export/{kind}")
+def export(
+    project_id: str,
+    variant: str,
+    result: Found,
+    kind: Literal["xlsx", "docx", "json"],
+    modules: Annotated[list[str] | None, Query()] = None,
+) -> FileResponse:
+    project = projects.load(project_id)
+    write, media = EXPORTS[kind]
+    with tempfile.NamedTemporaryFile(prefix="docparse-", suffix=f".{kind}", delete=False) as out:
+        path = Path(out.name)
+    try:
+        write(Selection(project, result, set(modules or ())), path)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    name = re.sub(r"[^\w.-]+", "_", f"{project['name']}_{result.index['variant']['name']}_cfg")
+    return FileResponse(
+        path, media_type=media, filename=f"{name}.{kind}", background=BackgroundTask(path.unlink)
+    )
+
+
+app.include_router(router)
