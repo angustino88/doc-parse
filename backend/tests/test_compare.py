@@ -49,12 +49,18 @@ def test_two_uploads(client, upload):
         assert ask(client, one, two, "/objects", id="Overview.Events", **query)["total"] == total
 
 
-def test_a_report_that_was_not_uploaded_is_no_change(client, upload):
+def test_a_file_that_was_not_uploaded_is_no_change(client, upload):
     files = sample_files()
-    less = {p: d for p, d in files.items() if not p.endswith("Dem_DDL.csv")}
-    events = kinds(ask(client, upload(files), upload(less)))["Events"]
+    one = upload(files)
+    less = {p: d for p, d in files.items() if not p.endswith("BETA/Dem_Cfg_Deb.h")}
+    events = kinds(ask(client, one, upload(less)))["Events"]
     assert counts(events) == [0, 0, 0, 55]
-    assert events["missing"] == [{"symbol": "Dem_DDL", "only": "a"}]
+    assert {"symbol": "DEM_CFG_DEBARTIME_PARAMSET1", "only": "a"} in events["missing"]
+    # And a report is not even missed
+    less = {p: d for p, d in files.items() if not p.endswith(".csv")}
+    answer = ask(client, one, upload(less))
+    assert all(counts(k)[:3] == [0, 0, 0] and not k["missing"] for k in answer["objects"])
+    assert all(t["a"] == t["b"] for t in answer["tables"])
 
 
 def test_variants_with_other_events(client, wait):

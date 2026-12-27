@@ -23,7 +23,7 @@ test('puts together what several files say about an event', () => {
     ['Dem_EvtParam_32', 7, { 'data2.EventPriority': number(1), 'data4.IsRecoverable': { r: 'DEM_RECOVERABLE', v: 1, t: 'symbol' }, 'data4.DebounceBehavior': number(1), 'data5.Special': number(3) }],
     ['Dem_MapEventIdToDtcId', 8, { Dem_MapEventIdToDtcId: { r: 'DemConf_DemDTCClass_DTC_A', v: 2, t: 'symbol' } }],
     ['DEM_CFG_DEBCOUNTERCLASS_PARAMSETS', 9, { FAIL: number(5), JUMP_UP: null }],
-    ['Dem_DDL', 10, { EventId: number(2), DTCClassRef: text('DTC_A'), DemDtcValue: number(0x511111, '0x511111'), Recoverable: { r: 'true', v: true, t: 'bool' } }],
+    ['Dem_Other', 10, { EventId: number(2), DTCClassRef: text('DTC_A'), DemDtcValue: number(0x511111, '0x511111'), Recoverable: { r: 'true', v: true, t: 'bool' } }],
   ])
   expect(facts(found)).toEqual([
     ['DTC', 'DTC code: 0x511111 (10)', 'DTC: DTC_A (8,10)'],
@@ -37,7 +37,7 @@ test('puts together what several files say about an event', () => {
 test('shows both values if the files say different things', () => {
   const found = object('Overview.Events', [
     ['', 0, { 'Event ID': number(2) }],
-    ['Dem_DDL', 10, { EventId: number(3) }],
+    ['Dem_Other', 10, { EventId: number(3) }],
   ])
   expect(facts(found)).toEqual([['Names and numbers', 'Event ID: 2 () / 3 (10)']])
 })
@@ -79,12 +79,12 @@ test('puts two objects next to each other', () => {
   ])
 })
 
-test('a report that only one side has makes no difference', () => {
+test('a file that only one side has makes no difference', () => {
   const from = (symbol: string) => [{ file: 'a', line: 1, name: symbol, symbol }]
   const topic = (...values: { cell: Cell; from: ReturnType<typeof from> }[]) => [{ title: 'T', facts: [{ label: 'Method', values }] }]
   const code = { cell: text('ARTIME'), from: from('Dem') }
-  const one = topic(code, { cell: text('TIME'), from: from('Report') })
-  const result = (has: boolean) => pairs(one, topic(code), () => true, (symbol) => has || symbol !== 'Report')[0]!.pairs[0]!.same
+  const one = topic(code, { cell: text('TIME'), from: from('Other') })
+  const result = (has: boolean) => pairs(one, topic(code), () => true, (symbol) => has || symbol !== 'Other')[0]!.pairs[0]!.same
   expect([result(true), result(false)]).toEqual([false, true])
 })
 

@@ -33,6 +33,7 @@ def files(one: Result, two: Result) -> dict:
             continue
         found.append({
             "id": id, "name": id.partition(":")[2], "a": a.get(id), "b": b.get(id),
+            "report": id.lower().endswith(".csv"),  # not always written again with the code
             "state": "gone" if id not in b else "new" if id not in a else "changed",
             "all": _count(one, a.get(id), two, b.get(id), False),
             "code": _count(one, a.get(id), two, b.get(id), True),

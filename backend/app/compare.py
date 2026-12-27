@@ -19,7 +19,9 @@ _PLACES = {"DEM_DEBPARAM_IDX"}  # columns with only such a number, without its n
 
 def summary(one: Result, two: Result) -> dict:
     """Objects, sizes of tables, and settings that are not the same."""
-    sizes = [{t["id"]: t["rows"] for t in r.index["tables"]} for r in (one, two)]
+    sizes = [
+        {t["id"]: t["rows"] for t in r.index["tables"] if t["kind"] != "report"} for r in (one, two)
+    ]
     tables = [
         {"id": id, "a": sizes[0].get(id), "b": sizes[1].get(id)}
         for id in {**sizes[0], **sizes[1]}
@@ -59,7 +61,7 @@ def _settings(result: Result) -> dict[tuple[str, str], str]:
 def differences(one: Result, two: Result, id: str) -> tuple[list[dict], list[dict]]:
     """The objects of one kind that differ, and the places that only one of the two has.
 
-    These places are not compared: a report that was not uploaded is no change of each event.
+    These places are not compared: a file that was not uploaded is no change of each event.
     """
     sides = [_Side(result, id) for result in (one, two)]
     a, b = sides

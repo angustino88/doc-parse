@@ -62,7 +62,7 @@ def about(result: Result, file: str, lines, begins: bool = False) -> dict[int, l
     """What the lines say something about: objects such as an event, else the row of the table."""
     tables, found = result.index["tables"], {}
     for number, table in enumerate(tables):
-        if table["file"] != file or table["kind"] == "view":
+        if table["file"] != file or table["kind"] in ("view", "report"):
             continue
         rows = result.rows(table["id"])
         starts = sorted((row["l"], place) for place, row in enumerate(rows) if row["l"] > 0)

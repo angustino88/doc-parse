@@ -64,6 +64,7 @@ def test_search_finds_the_code_of_a_dtc(client, wait):
     }
     rows = client.get(path, params={"q": "yawrate_short"}).json()["rows"]
     assert rows[0]["table"] == "Overview.Events"
+    assert not any(r["table"] in ("Dem.Dem_DDL", "Dem.Dem_Debounce") for r in rows)
 
 
 def test_changed_source(client, upload):
@@ -82,6 +83,7 @@ def test_changed_source(client, upload):
         DEM: "changed", "Dem_Cfg_Deb.h": "changed", "Dem_DDL.csv": "gone",
     }  # fmt: skip
     assert answer["same"] == 36
+    assert [n for n, f in entries.items() if f["report"]] == ["Dem_DDL.csv"]
     assert entries[DEM]["code"] == {"added": 1, "removed": 1}
     assert entries["Dem_Cfg_Deb.h"]["all"] == {"added": 1, "removed": 0}
     assert entries["Dem_Cfg_Deb.h"]["code"] == {"added": 0, "removed": 0}

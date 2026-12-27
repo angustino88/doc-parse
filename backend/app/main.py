@@ -16,7 +16,7 @@ from app import browse, compare, diff, github, projects, related
 from app.config import get_settings
 from app.errors import ToolError
 from app.export import Selection, excel, json_file, word
-from app.output import Result
+from app.output import FORMAT, Result
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -160,6 +160,10 @@ def result_of(project_id: str, variant: str) -> Result:
     path = folder / "results" / variant if entry else None
     if path is None or not (path / "index.json").is_file():
         raise ToolError("This variant was not read yet.", 404)
+    if entry.get("format") != FORMAT:  # it can have values that this version does not use
+        raise ToolError(
+            "This was read by an older version. Open the project to read it again.", 404
+        )
     return Result(path)
 
 
@@ -281,7 +285,7 @@ def search(result: Found, q: Annotated[str, Query(min_length=2, max_length=200)]
     rows = [
         {"table": tables[number]["id"], "row": position, "name": name}
         for number, position, name in result.names
-        if fits(name)
+        if fits(name) and tables[number]["kind"] != "report"
     ]
     rows = [*_with_number(result, whole), *sorted(rows, key=order)]
     macros = [m for m in result.macros if fits(m["name"])]

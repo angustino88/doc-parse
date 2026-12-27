@@ -34,7 +34,7 @@ const RULES: [RegExp, string, string?][] = [
   [/ (\S+\.)?(FuncUnit|FunctionalUnit)$/i, DTC, 'Functional unit'],
   [/ Number of events$/, EVENTS, 'Number of events'],
   [/ Events$/, EVENTS, 'Events'],
-  [/ Deboun\w*[ _]?Method(Index)?$| (\S+\.)?DebounceMethodIndex$| Debouncing method$/i, DEBOUNCING, 'Debounce method'],
+  [/ Deboun\w*[ _]?Method(Index)?$| (\S+\.)?DebounceMethodIndex$/i, DEBOUNCING, 'Debounce method'],
   [/DebounceParamSettingIndex$|^DEM_DEBPARAM_IDX_/i, DEBOUNCING, 'Parameter set'],
   [/ Enable conditions$/, CONDITIONS, 'Enable conditions'],
   [/EnableCondition(s|GroupIndex)$/i, CONDITIONS, 'Enable condition group'],

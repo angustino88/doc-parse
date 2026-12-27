@@ -34,7 +34,7 @@ export function Compare({ project, variant, route }: { project: Project; variant
   const sum = (count: (k: Kind) => number) => result.data?.objects.reduce((all, k) => all + count(k), 0)
   const tabs: [string, string, number | undefined][] = [
     ['objects', 'Objects', sum((k) => k.changed + k.new + k.gone)],
-    ['files', 'Source code', files.data?.files.filter((f) => f.state !== 'changed' || f.code.added + f.code.removed > 0).length],
+    ['files', 'Source code', files.data?.files.filter((f) => !f.report && (f.state !== 'changed' || f.code.added + f.code.removed > 0)).length],
     ['settings', 'Settings', result.data?.macros_total],
     ['tables', 'Table sizes', result.data?.tables.filter((t) => t.a !== t.b).length],
   ]
@@ -179,7 +179,9 @@ const pairHref = ({ route, query }: Sides, id: string, a: number, b: number) =>
 function Values({ id, row }: { id: string; row: Changed }) {
   const changes = new Map<string, Changed['changes'][number]>()
   for (const change of row.changes) {
-    const label = labelIn(id, change.symbol, change.name)
+    // The array with the codes says the same once more
+    const isCode = /^Dem_Cfg_CalibDtc_/.test(change.symbol) && changes.has('DTC code')
+    const label = isCode ? 'DTC code' : labelIn(id, change.symbol, change.name)
     if (!changes.has(label)) changes.set(label, change)
   }
   const none = <span className="muted">nothing</span>

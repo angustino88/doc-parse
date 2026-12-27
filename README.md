@@ -71,7 +71,7 @@ place in the code before you trust the table: each table and row has a link to i
 CAN messages, signals, functions and NVRAM blocks it shows which are new, gone or changed, and each value
 that is different. Objects are found again by their name, so one that was renamed is shown as gone and new.
 A number that only moved, because another object came before it, is no change. What only one of the two has,
-such as a report that was not uploaded, is not compared, and the page says so. It also shows tables with
+such as a file that was not uploaded, is not compared, and the page says so. It also shows tables with
 another number of rows, and settings with another value.
 
 Its tab **Source code** has the changed files line by line. Each changed line says which event, DTC or signal it
@@ -86,8 +86,14 @@ On the first page, tick two projects to compare them.
 
 No file has everything about, for example, a diagnostic event. Its settings are in packed bits in
 `Dem_Cfg_Events_DataStructures.c`, its number in `Dem_Cfg_EventId.h`, its debouncing in `Dem_Cfg_Deb.h`, its
-DTC in `Dem_Cfg_DtcId.h`, the functions that it blocks in `FiM_Cfg.c`, and more is in the reports `Dem_DDL.csv`
-and `Dem_Debounce.csv`. Under **Objects**, each event is one row with all of this. Open it to see:
+DTC in `Dem_Cfg_DtcId.h`, and the functions that it blocks in `FiM_Cfg.c`. Under **Objects**, each event is one
+row with all of this.
+
+CSV reports such as `Dem_DDL.csv` are not always written again with the code, so they can be old. No value of an
+object, no check and no comparison uses them. They can still be opened as a table or as a file, and in the changed
+files they are shown only when **Ignore CSV reports** is off.
+
+Open an object to see:
 
 - **its attributes**, each with the line in the source. For events and DTCs they are in groups **by topic**, such
   as debouncing, and what several files say is there once, or with all values if they differ. **By file** shows
@@ -98,7 +104,7 @@ and `Dem_Debounce.csv`. Under **Objects**, each event is one row with all of thi
 
 | Objects | Put together from |
 |---|---|
-| Diagnostic events | Dem (parameters, debouncing, enable conditions, DTC), FiM, CSV reports |
+| Diagnostic events | Dem (parameters, debouncing, enable conditions, DTC), FiM |
 | DTCs | Dem: code, kind, severity, and all events of the DTC |
 | Functions with inhibition | FiM: all events that block the function |
 | NVRAM blocks | NvM, Fee and the persistent IDs |
@@ -106,7 +112,7 @@ and `Dem_Debounce.csv`. Under **Objects**, each event is one row with all of thi
 | Signals | Com, with the CAN message that carries the signal |
 
 What belongs together is found by its number (the row of an array is the ID of the event), by a value that
-points to it, by the name of a define, or by the name in a comment or a report. A table that the tool does not
+points to it, by the name of a define, or by the name in a comment. A table that the tool does not
 know is added too if at least 60 % of its named rows are such objects, and it is from the same modules.
 A row in any other table shows under **Part of** which object it is about.
 

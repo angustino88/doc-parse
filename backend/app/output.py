@@ -10,7 +10,7 @@ import orjson
 from app.parsing.configuration import Configuration
 from app.parsing.tables import Table
 
-FORMAT = 2  # of what is written here. Results with another one are read again
+FORMAT = 3  # of what is written here. Results with another one are read again
 
 
 def _write(path: Path, data: object) -> None:

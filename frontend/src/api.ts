@@ -55,8 +55,8 @@ export interface FileEntry { path: string; module: string; bytes: number }
 /** Some lines of a file, and by line number the objects that begin there */
 export interface Window { file: string; first: number; total: number; lines: string[]; about: Record<number, Thing[]> }
 export interface Size { added: number; removed: number }
-/** Size of the change: of everything, and of the code without comments and spaces */
-export interface ChangedFile { id: string; name: string; a: string | null; b: string | null; state: Change; all: Size; code: Size }
+/** A report can be older than the code. Size of the change: of everything, and of the code without comments and spaces */
+export interface ChangedFile { id: string; name: string; a: string | null; b: string | null; state: Change; report: boolean; all: Size; code: Size }
 export interface ChangedFiles { files: ChangedFile[]; same: number }
 /** sign, line before, line after, text */
 export type DiffLine = [' ' | '+' | '-', number | null, number | null, string]
