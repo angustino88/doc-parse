@@ -62,6 +62,84 @@ def test_dem_bits(configurations):
     assert found.rows[0].kind == "dummy"
 
 
+def test_names_of_bits_from_the_comment_in_the_header(configurations):
+    found = table(configurations["alpha"], "Dem.Dem_EvtParam_32")
+    names = [c.name for c in found.columns]
+    assert "data2.EventUserDefinedDTCOrigin" in names
+    assert "data4.DebounceBehavior" in names
+
+
+_OTHER_LAYOUT = {
+    "p/gen/A/Dem_Cfg_Events.h": """
+typedef struct
+{
+\tuint8 data1;  // EnableConditions
+\tuint8 data2;  // EventPriority
+\tuint8 data3;  // AgingThreshold
+\tuint8 data4;  // DebounceParamSettingIndex
+} Dem_EvtParam_8Type;
+
+typedef struct
+{
+\tuint32 data5;  // DebounceBehavior, IsRecoverable,
+\t               // DebounceMethodIndex
+\tuint32 data6;  /* Category,
+\t                * Significance */
+\tuint32 data7;  // First, Second, Third
+} Dem_EvtParam_32Type;
+
+#define DemConf_DemEventParameter_Open  1u
+#define DemConf_DemEnableCondition_IgnitionOn  0u
+#define DEM_ENCOGRPIDX_Running  1u
+#define DEM_ENCOGROUP_Running  { 1u }
+#define DEM_ENCO_OPEN  (DEM_ENCOGRPIDX_Running)
+#define DEM_DEBPARAM_IDX_OPEN  1u
+#define DEM_DEBMETH_IDX_ARTIME  1u
+#define DEM_CFG_DEBARTIME_PARAMSET1 \\
+{ \\
+   /* TimeFailedThreshold, TimePassedThreshold */ \\
+   { 100, 200 } \\
+   ,{ 500, 1000 } \\
+}
+""",
+    "p/gen/A/Dem_Cfg_Events.c": """
+#include "Dem_Cfg_Events.h"
+const Dem_EvtParam_8Type Dem_EvtParam_8[2] =
+{
+  { 0, 0, 0, 0 },
+  { DEM_ENCO_OPEN, 2u, 40u, DEM_DEBPARAM_IDX_OPEN }, /* Open */
+};
+const Dem_EvtParam_32Type Dem_EvtParam_32[2] =
+{
+  { 0, 0, 0 },
+  { ((uint32)(0u&0x1u) << 0) + ((uint32)(1u&0x1u) << 1)
+      + ((uint32)(DEM_DEBMETH_IDX_ARTIME&0x3u) << 2),
+    ((uint32)(2u&0x3u) << 0) + ((uint32)(1u&0x1u) << 2), 7 }, /* Open */
+};
+""",
+}
+
+
+def test_another_layout_of_the_event_parameters(tmp_path):
+    for name, text in _OTHER_LAYOUT.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    paths = sorted(_OTHER_LAYOUT)
+    variants = find_variants(paths)
+    read = Reader(tmp_path, paths, variants[0], variants).read()
+
+    wide = table(read, "Dem.Dem_EvtParam_32")
+    assert column(wide, "data5.DebounceMethodIndex")[1]["v"] == 1
+    assert column(wide, "data6.Significance")[1]["v"] == 1
+    assert any(p.startswith("data7: the header names 3 values") for p in wide.problems)
+
+    event = object_of(table(read, "Overview.Events"), "Open")
+    assert event["Summary", ""]["Enable conditions"]["v"] == "IgnitionOn"
+    assert event["Dem_Cfg_Events.h", "DEM_ENCO_…"]["DEM_ENCO"]["r"] == "(DEM_ENCOGRPIDX_Running)"
+    debouncing = event["Dem_Cfg_Events.h", "DEM_CFG_DEBARTIME_PARAMSET1"]
+    assert debouncing["TimeFailedThreshold"]["v"] == 500
+
+
 def test_array_declared_in_a_macro(configurations):
     found = table(configurations["alpha"], "Dem.Dem_MapEventIdToDtcId")
     assert len(found.rows) > 1
@@ -123,7 +201,7 @@ def test_an_event_has_its_attributes_from_all_files(configurations):
     assert summary["Enable conditions"]["v"] == "IgnitionOn, VoltageOk"
     code = "Dem_Cfg_Events_DataStructures.c"
     assert event[code, "Dem_EvtParam_32"]["data4.IsRecoverable"]["v"] == 1
-    assert event[code, "Dem_EvtParam_16"]["data1"]["v"] == 503
+    assert event[code, "Dem_EvtParam_16"]["data1.RbaDemBfmUniqueId"]["v"] == 503
     assert event["Dem_DDL.csv", "Dem_DDL"]["ComponentRef"]["r"] == "Component_BrakePressure"
     # The define has the name in capital letters
     assert event["Dem_Cfg_Deb.h", "DEM_DEBPARAM_IDX_…"]["DEM_DEBPARAM_IDX"]["v"] == 0

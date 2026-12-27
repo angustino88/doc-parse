@@ -12,6 +12,11 @@ _START = re.compile(r"\b(struct|union|enum)\b\s*(?:__attribute__\s*\(\(.*?\)\)\s
 _AFTER = re.compile(r"\s*(?:__attribute__\s*\(\(.*?\)\)\s*)?([\w\s,*]*);")
 _ALIAS = re.compile(r"\btypedef\s+(?:const\s+)?(?:struct\s+|enum\s+|union\s+)?(\w+)\s+(\w+)\s*;")
 _FIELD = re.compile(r"(\w+)\s*((?:\[[^\]]*\]\s*)*)(?::\s*\w+)?$")
+# The comments behind a field. A list of names can go on in more lines of "//" after a comma.
+_TRAILING = re.compile(
+    r"(?:[ \t]*(?:/\*.*?\*/|//(?:[^\n]*,[ \t]*\n[ \t]*//)*[^\n]*))*[ \t]*(?=\n|\Z)", re.S
+)
+_STARS = re.compile(r"\n[ \t]*\*(?!/)")  # in front of the lines of a long comment
 _POINTER = re.compile(r"\(\s*\*\s*(?:const\s+)?(\w+)\s*(?:\[[^\]]*\])?\s*\)\s*\(")
 
 
@@ -101,9 +106,8 @@ def _fields(body: str) -> list[Field]:
             pos += 1
             start = pos
         elif match[0] == ";":
-            line_end = body.find("\n", pos)
-            rest = body[pos : line_end if line_end >= 0 else len(body)]
-            note = " ".join(comments_in(rest)) if not without_comments(rest).strip() else ""
+            rest = _TRAILING.match(body, pos)
+            note = " ".join(comments_in(_STARS.sub("\n", rest[0]))) if rest else ""
             text = flat(without_comments(body[start : match.start()]))
             result += _named(text, note, inner)
             start, inner = pos, None
