@@ -40,11 +40,11 @@ export interface Note { level: 'error' | 'warning' | 'info'; about: string; text
 export interface Found {
   tables: string[]; rows: { table: string; row: number; name: string; why?: string }[]; rows_total: number; macros: Macro[]; macros_total: number
 }
-export type Change = 'changed' | 'new' | 'gone'
+export type Change = 'changed' | 'renamed' | 'new' | 'gone'
 /** How many objects of one kind differ. Missing: places that only one side has, so they are not compared */
 export type Kind = { id: string; title: string; same: number; missing: { symbol: string; only: 'a' | 'b' }[] } & Record<Change, number>
-/** One object that differs, with its row on both sides */
-export interface Changed { state: Change; name: string; a: number | null; b: number | null; changes: { symbol: string; name: string; a: string | null; b: string | null }[] }
+/** One object that differs, with its row on both sides. If it was renamed: its new name, and why it is the same one */
+export interface Changed { state: Change; name: string; to?: string; why?: string; a: number | null; b: number | null; changes: { symbol: string; name: string; a: string | null; b: string | null }[] }
 export interface Difference {
   objects: Kind[]
   tables: { id: string; a: number | null; b: number | null }[]
@@ -115,6 +115,12 @@ export const titleOfThings = (data: Index, things: Thing[]) =>
   things.map((t) => `${data.tables.find((table) => table.id === t.table)?.title || t.table}: ${t.name}`).join('\n')
 
 export const variantPath = (project: string, variant: string) => `/projects/${encodeURIComponent(project)}/variants/${encodeURIComponent(variant)}`
+
+/** The rows of a table as an Excel file, as the page shows them. */
+export const tableAddress = (path: string, values: Record<string, string | number | boolean | undefined>) => `${ROOT}${path}/table/export${search(values)}`
+
+export const reportAddress = (project: string, query: Record<string, string | undefined>, kind: 'xlsx' | 'docx') =>
+  `${ROOT}/projects/${encodeURIComponent(project)}/compare/export/${kind}${search(query)}`
 
 export function exportAddress(project: string, variant: string, kind: string, modules: string[]): string {
   const query = new URLSearchParams(modules.map((name) => ['modules', name]))

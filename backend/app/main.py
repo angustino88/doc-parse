@@ -1,6 +1,7 @@
 import logging
 import re
 import tempfile
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
@@ -15,7 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app import browse, compare, diff, github, projects, related
 from app.config import get_settings
 from app.errors import ToolError
-from app.export import Selection, excel, json_file, word
+from app.export import Selection, changes, excel, json_file, word
 from app.output import FORMAT, Result
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -25,6 +26,8 @@ EXPORTS = {
     "docx": (word.write, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
     "json": (json_file.write, "application/json"),
 }
+
+REPORTS = {"xlsx": changes.write_excel, "docx": changes.write_word}
 
 
 @asynccontextmanager
@@ -188,6 +191,11 @@ def get_table(
     offset: Offset = 0,
     limit: Limit = 200,
 ) -> dict:
+    rows = _chosen(result, id, q, sort, down)
+    return {"total": len(rows), "rows": rows[offset : offset + limit]}
+
+
+def _chosen(result: Result, id: str, q: str, sort: int | None, down: bool) -> list[dict]:
     if id not in result.numbers:
         raise ToolError("This table is not in the variant.", 404)
     rows = [{"p": position, **row} for position, row in enumerate(result.rows(id))]
@@ -195,7 +203,22 @@ def get_table(
         rows = [row for row in rows if _has(row, words)]
     if sort is not None:
         rows.sort(key=lambda row: _order(row, sort), reverse=down)
-    return {"total": len(rows), "rows": rows[offset : offset + limit]}
+    return rows
+
+
+@router.get(_VARIANT + "/table/export")
+def export_table(
+    project_id: str, result: Found, id: str, q: str = "", sort: int | None = None,
+    down: bool = False,
+) -> FileResponse:  # fmt: skip
+    """The rows that the page shows, in the same order."""
+    rows = _chosen(result, id, q, sort, down)
+    table = result.index["tables"][result.numbers[id]]
+    chosen = Selection(projects.load(project_id), result)
+    return _document(
+        lambda path: excel.write_rows(chosen, table, rows, path), "xlsx",
+        f"{result.index['variant']['name']}_{table['symbol']}",
+    )  # fmt: skip
 
 
 def _row_there(result: Result, id: str, row: int) -> None:
@@ -389,8 +412,21 @@ def get_changed_file(
 
 
 def _searched(entry: dict) -> str:
-    changes = (f"{c['symbol']}.{c['name']} {c['a']} {c['b']}" for c in entry["changes"])
-    return "\n".join((entry["name"], *changes)).lower()
+    texts = (f"{c['symbol']}.{c['name']} {c['a']} {c['b']}" for c in entry["changes"])
+    return "\n".join((entry["name"], entry.get("to", ""), *texts)).lower()
+
+
+@router.get("/projects/{project_id}/compare/export/{kind}")
+def export_comparison(
+    project_id: str, results: Pair, kind: Literal["xlsx", "docx"], other: str = ""
+) -> FileResponse:
+    sides = [
+        Selection(projects.load(id), result)
+        for id, result in zip((project_id, other or project_id), results)
+    ]
+    found = changes.Changes(*sides)
+    names = "_to_".join(f"{side.project['name']}_{side.variant}" for side in sides)
+    return _document(lambda path: REPORTS[kind](found, path), kind, f"Changes_{names}")
 
 
 @router.get(_VARIANT + "/export/{kind}")
@@ -401,19 +437,25 @@ def export(
     kind: Literal["xlsx", "docx", "json"],
     modules: Annotated[list[str] | None, Query()] = None,
 ) -> FileResponse:
-    project = projects.load(project_id)
-    write, media = EXPORTS[kind]
+    chosen = Selection(projects.load(project_id), result, set(modules or ()))
+    name = f"{chosen.project['name']}_{chosen.variant}_cfg"
+    return _document(lambda path: EXPORTS[kind][0](chosen, path), kind, name)
+
+
+def _document(write: Callable[[Path], None], kind: str, name: str) -> FileResponse:
+    """Written to a file of its own, which is gone as soon as it was sent."""
     with tempfile.NamedTemporaryFile(prefix="docparse-", suffix=f".{kind}", delete=False) as out:
         path = Path(out.name)
     try:
-        write(Selection(project, result, set(modules or ())), path)
+        write(path)
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    name = re.sub(r"[^\w.-]+", "_", f"{project['name']}_{result.index['variant']['name']}_cfg")
+    name = re.sub(r"[^\w.-]+", "_", name)[:150]
     return FileResponse(
-        path, media_type=media, filename=f"{name}.{kind}", background=BackgroundTask(path.unlink)
-    )
+        path, media_type=EXPORTS[kind][1], filename=f"{name}.{kind}",
+        background=BackgroundTask(path.unlink),
+    )  # fmt: skip
 
 
 app.include_router(router)

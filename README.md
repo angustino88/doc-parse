@@ -67,9 +67,20 @@ its count says, and whether NvM and Fee agree about each block. One that failed 
 the configuration, a mix of versions, or a form of code that the tool does not know yet. Look at the
 place in the code before you trust the table: each table and row has a link to it.
 
+Three of them are about the CAN bus: no two signals of an I-PDU use the same bits, each signal fits into its
+message, and each CAN ID is there only once for each controller and direction. The code does not say reliably which
+byte of a signal comes first, so the first two only report what is wrong for each order of the bytes. They
+can miss an overlap that depends on it.
+
+**Download table** above each table writes the rows that are shown, with the filter and the order, as Excel.
+
 **Changes** puts a variant next to another one, of the same upload or of another upload. For events, DTCs,
 CAN messages, signals, functions and NVRAM blocks it shows which are new, gone or changed, and each value
-that is different. Objects are found again by their name, so one that was renamed is shown as gone and new.
+that is different. Objects are found again by their name. One with another name is shown as **renamed**, with
+the reason, if it kept a number that nothing else has (the code of a DTC, the ID of a CAN message on its
+controller, the persistent ID of an NVRAM block), or if its name and at least 80 % of its values are close and it
+fits to only one other object. That is a guess, so look at the reason. What refers to a renamed object is shown as
+changed, because the name in it is another one.
 A number that only moved, because another object came before it, is no change. What only one of the two has,
 such as a file that was not uploaded, is not compared, and the page says so. It also shows tables with
 another number of rows, and settings with another value.
@@ -81,6 +92,10 @@ name of a row: untick **Ignore comments and spaces** to see them all. Files and 
 reviewed. These marks are only in your browser, other people do not see them.
 
 On the first page, tick two projects to compare them.
+
+**Report** at the top of **Changes** makes a document of the comparison. Excel has each difference in a line of its
+own, with empty columns for the result of the review. Word has the same to read, with the first 60 of each kind
+(`WORD_ROWS`). Both say what was not compared.
 
 ## Objects: linked across the files
 
@@ -115,6 +130,26 @@ What belongs together is found by its number (the row of an array is the ID of t
 points to it, by the name of a define, or by the name in a comment. A table that the tool does not
 know is added too if at least 60 % of its named rows are such objects, and it is from the same modules.
 A row in any other table shows under **Part of** which object it is about.
+
+## Without the page: scripts and build servers
+
+The same reader runs from the command line, for example to stop a build when the generated files do not fit
+together. It reads a folder or an archive, and does not change it.
+
+```bash
+docker run --rm -v "$PWD:/code:ro" doc-parse-backend python -m app.cli check /code
+```
+
+| Command | |
+|---|---|
+| `check <code>` | Runs all checks. `--junit checks.xml` also writes them in the form that GitLab and Jenkins show as tests |
+| `export <code> --out beta.xlsx --variant BETA` | Excel, Word or JSON, by the end of the name. `--module CanIf` takes only some modules |
+| `compare <old> <new> --variant BETA --out changes.xlsx` | What is different, and the report as Excel or Word |
+
+It ends with 0 if all is well, with 1 if a check failed, and with 2 if it could not do its work. `compare` ends with
+1 only with `--fail-on-change`. Changes that are only in comments, in spaces or in CSV reports do not count.
+`--help` after a command shows all of its options. To write a file from the container, add a folder that it
+may write to, such as `--user "$(id -u)" -v "$PWD/out:/out"`.
 
 ## Limits
 
@@ -158,7 +193,8 @@ Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` 
 | `related.py` | What uses an object, and its name in all files |
 | `compare.py`, `diff.py` | What is different in two variants or two uploads: in the objects, and in the lines of the files |
 | `browse.py` | The source files, the search in them, and what a line is about |
-| `export/` | Excel, Word and JSON |
+| `export/` | Excel, Word and JSON, and the report of a comparison |
+| `cli.py` | The command line |
 | `intake.py`, `github.py` | Uploads and downloads, with their limits |
 | `projects.py`, `main.py` | Projects and the API |
 | `sample.py` | The invented example, which the tests use too |

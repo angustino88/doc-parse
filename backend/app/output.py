@@ -10,7 +10,7 @@ import orjson
 from app.parsing.configuration import Configuration
 from app.parsing.tables import Table
 
-FORMAT = 3  # of what is written here. Results with another one are read again
+FORMAT = 4  # of what is written here. Results with another one are read again
 
 
 def _write(path: Path, data: object) -> None:
@@ -110,10 +110,17 @@ def save(result: Configuration, root: Path, folder: Path) -> dict:
 class Result:
     """What was read of one variant."""
 
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, source: Path | None = None):
         self.folder = folder
+        # The folder with the source files of the project
+        self.source = source or folder.parent.parent / "source"
         self.index = _cached(folder / "index.json")
         self.numbers = {t["id"]: i for i, t in enumerate(self.index["tables"])}
+
+    @property
+    def key(self) -> tuple[Path, Path, int]:
+        """Another one after the variant was read again."""
+        return self.folder, self.source, (self.folder / "index.json").stat().st_mtime_ns
 
     def rows(self, table_id: str) -> list[dict]:
         return _cached(self.folder / "tables" / f"{self.numbers[table_id]}.json")
@@ -121,11 +128,6 @@ class Result:
     def rows_once(self, table_id: str) -> list[dict]:
         """For documents, which go through all tables: this would only push others out."""
         return read_json(self.folder / "tables" / f"{self.numbers[table_id]}.json")
-
-    @property
-    def source(self) -> Path:
-        """The folder with the source files of the project."""
-        return self.folder.parent.parent / "source"
 
     @property
     def macros(self) -> list[dict]:

@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { type Cell, call, type Index, type Page, type Row, search, type Table } from './api'
+import { type Cell, call, type Index, type Page, type Row, search, type Table, tableAddress } from './api'
 import { shown } from './cells'
 import { CellText, Connections } from './ObjectView'
 import { go, href, type Route, tableHref } from './route'
@@ -97,7 +97,10 @@ export function TableView({ path, route, data, table, show }: Props) {
         </p>
         {table.kind === 'report' && <p className="warned small">This is a CSV report. It can be older than the code, so nothing else here uses its values.</p>}
         {table.problems.map((text) => <p key={text} className="warned small">Look at this: {text}.</p>)}
-        <SearchField value={q} onChange={(text) => change({ q: text, row: undefined })} label="Filter by name or value" />
+        <div className="tools">
+          <SearchField value={q} onChange={(text) => change({ q: text, row: undefined })} label="Filter by name or value" />
+          <a className="button" download title="These rows in this order, as an Excel file" href={tableAddress(path, { id: table.id, q, sort: sort?.column, down: sort?.down })}>{q ? 'Download these rows' : 'Download table'}</a>
+        </div>
         <ErrorText error={error} />
       </div>
       <div className="table-body">

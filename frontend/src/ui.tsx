@@ -5,7 +5,7 @@ export const plural = (count: number, one: string, many = `${one}s`) => `${numbe
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 export const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
-export const STATES = { changed: 'Changed', new: 'New', gone: 'Gone' } as const
+export const STATES = { changed: 'Changed', renamed: 'Renamed', new: 'New', gone: 'Gone' } as const
 
 /** A long name that breaks between its words, and not in the middle of one. A copy of it stays the same. */
 export function Breakable({ text }: { text: string }) {

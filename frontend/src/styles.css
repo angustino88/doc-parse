@@ -215,7 +215,7 @@ kbd { padding: 1px 5px; background: var(--raised); border: 1px solid var(--line)
 .tabs a { padding: 8px 12px; border-bottom: 2px solid transparent; color: var(--text-2); font-weight: 500; }
 .tabs a:hover { color: var(--text); text-decoration: none; } .tabs [aria-current] { border-color: var(--on-text); color: var(--on-text); }
 .chip { padding: 1px 8px; border-radius: 9px; background: var(--raised); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
-.chip.changed { background: var(--warning-soft); color: var(--warning); } .chip.new { background: var(--good-soft); color: var(--good); } .chip.gone { background: var(--critical-soft); color: var(--critical); }
+.chip.changed { background: var(--warning-soft); color: var(--warning); } .chip.renamed { background: var(--on-soft); } .chip.new { background: var(--good-soft); color: var(--good); } .chip.gone { background: var(--critical-soft); color: var(--critical); }
 .plain .tick { width: 36px; color: var(--text-2); text-align: center; } .plain .tick input { margin: 3px 0 0; }
 .plain .done > :not(.tick) { opacity: .55; }
 

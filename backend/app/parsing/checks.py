@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 from app.parsing.links import Links
+from app.parsing.tables import Row
 from app.parsing.views import Part, part
 
 MOST = 50  # examples of one check
@@ -74,6 +75,9 @@ def checks(
         _controllers(links, number),
         _receive_objects(links, number),
         _signal_pdus(links),
+        _signal_bits(links),
+        _signal_lengths(links),
+        _can_ids(links),
         _codes(links),
         _offsets(links),
         _blocks(links),
@@ -207,6 +211,116 @@ def _signal_pdus(links: Links) -> Check:
     if not count:
         return _skipped(id, title, "signals and I-PDUs of Com")
     return _result(id, title, wrong, f"{count} signals")
+
+
+def _bits(position: int, size: int) -> list[int]:
+    """All places that a signal can have, each as a mask of the bits of its I-PDU.
+
+    The code does not say in a way that can be trusted which byte comes first, and if the position
+    is the lowest or the highest bit. So a check only counts what is wrong in each of these ways.
+    """
+    found = [((1 << size) - 1) << position]
+    if size > 64:  # not a number but a list of bytes
+        return found
+    for step, last, jump in ((1, 7, -15), (-1, 0, 15)):  # from the lowest bit, from the highest
+        mask, at = 0, position
+        for _ in range(size):
+            if at < 0:
+                break
+            mask |= 1 << at
+            at += jump if at % 8 == last else step
+        else:
+            found.append(mask)
+    return found
+
+
+def _placed(links: Links) -> tuple[Part | None, list[tuple[Row, tuple, int, int]]]:
+    """The signals that say where they are: row, direction and I-PDU, position, size."""
+    view = links.tables.get("Overview.Signals")
+    if not view:
+        return None, []
+    whole, found = Part(view, 0, view.symbol), []
+    for row in view.rows:
+        pdu = whole.cell(row, "^I-PDU$")
+        position, size = whole.value(row, "^Bit position$"), whole.value(row, "^Bit size$")
+        if pdu and _is_count(position) and _is_count(size) and size:
+            place = tuple(pdu["to"]) if "to" in pdu else (pdu.get("v"),)
+            found.append((row, (whole.value(row, "^Direction$"), *place), position, size))
+    return whole, found
+
+
+def _is_count(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 1 << 16
+
+
+def _signal_bits(links: Links) -> Check:
+    id, title = "bits", "No two signals of an I-PDU use the same bits"
+    _, placed = _placed(links)
+    if not placed:
+        return _skipped(id, title, "signals of Com with their position and size")
+    pdus: dict[tuple, list[tuple[Row, int, int, list[int]]]] = {}
+    for row, pdu, position, size in placed:
+        pdus.setdefault(pdu, []).append((row, position, size, _bits(position, size)))
+    wrong = []
+    for signals in pdus.values():
+        for number, (row, position, size, masks) in enumerate(signals):
+            for other, at, length, others in signals[number + 1 :]:
+                if all(a & b for a in masks for b in others):
+                    wrong.append(
+                        f"{row.name or row.index} (bit {position}, size {size}) and "
+                        f"{other.name or other.index} (bit {at}, size {length})"
+                    )
+    return _result(id, title, wrong, f"{len(placed)} signals in {len(pdus)} I-PDUs")
+
+
+def _signal_lengths(links: Links) -> Check:
+    id, title = "fit", "Each signal fits into its CAN message"
+    whole, placed = _placed(links)
+    wrong, count = [], 0
+    for row, _pdu, position, size in placed:
+        message = whole.cell(row, "^CAN message$") or {}
+        targets = [message["to"]] if "to" in message else [t[1:] for t in message.get("links", ())]
+        lengths = []
+        for table, place in targets:
+            view = links.tables[table]
+            length = Part(view, 0, view.symbol).value(view.rows[place], "^Length$")
+            lengths += [length] if _is_count(length) and length else []
+        if not lengths:
+            continue
+        count += 1
+        if all(mask >> 8 * max(lengths) for mask in _bits(position, size)):
+            wrong.append(
+                f"{row.name or row.index}: bit {position} and size {size}, but {message['r']} "
+                f"has {max(lengths)} bytes"
+            )
+    if not count:
+        return _skipped(id, title, "signals of Com together with their CAN messages")
+    return _result(id, title, wrong, f"{count} signals")
+
+
+def _can_ids(links: Links) -> Check:
+    id, title = "canids", "Each CAN ID is there only once for each controller and direction"
+    wrong, count = [], 0
+    for name, word in (("CAN_receive", "received"), ("CAN_send", "sent")):
+        view = links.tables.get(f"Overview.{name}")
+        if not view:
+            continue
+        whole, seen = Part(view, 0, view.symbol), {}
+        for row in view.rows:
+            identifier, controller = whole.cell(row, "^CAN ID$"), whole.cell(row, "^Controller$")
+            if not identifier or not controller:
+                continue
+            count += 1
+            key = identifier["v"], controller["r"], whole.value(row, "^ID type$")
+            if key in seen:
+                wrong.append(
+                    f"{identifier['r']} on {controller['r']} is {word} as {seen[key]} "
+                    f"and {row.name or row.index}"
+                )
+            seen.setdefault(key, row.name or row.index)
+    if not count:
+        return _skipped(id, title, "CAN messages with their controller")
+    return _result(id, title, wrong, f"{count} messages")
 
 
 def _codes(links: Links) -> Check:

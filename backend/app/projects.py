@@ -226,14 +226,7 @@ def _work(path: Path, project: dict, wanted: list[str] | None, token: str, say) 
         say(0.15, "Looking for configurations")
         paths = _paths(source)
         project["files"] = len(paths)
-        found = find_variants(paths, project["source"].get("folder", ""))
-        if not found:
-            below = project["source"].get("folder")
-            place = f" below “{below}”" if below else ""
-            raise ToolError(
-                f"There is no generated configuration{place}. It needs a folder “gen” with one "
-                "folder for each variant, or files such as CanIf_Cfg.h and CanIf_PBcfg.c."
-            )
+        found = variants_in(paths, project["source"].get("folder", ""))
         project["variants"] = [v.as_dict() | {"status": "waiting", "error": ""} for v in found]
         # The variants for single boards are mostly the same again, so they are read when asked for
         wanted = [v.id for v in found if not v.overlay][:MOST_AT_ONCE]
@@ -271,6 +264,16 @@ def _work(path: Path, project: dict, wanted: list[str] | None, token: str, say) 
         entry |= {"status": "ready", "format": FORMAT}
     project |= {"status": "ready", "progress": 1.0, "step": ""}
     write(path, project)
+
+
+def variants_in(paths: list[str], below: str = "") -> list[Variant]:
+    if found := find_variants(paths, below):
+        return found
+    place = f" below “{below}”" if below else ""
+    raise ToolError(
+        f"There is no generated configuration{place}. It needs a folder “gen” with one "
+        "folder for each variant, or files such as CanIf_Cfg.h and CanIf_PBcfg.c."
+    )
 
 
 def _variant(entry: dict) -> Variant:
