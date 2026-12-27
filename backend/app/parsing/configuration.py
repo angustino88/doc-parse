@@ -10,6 +10,7 @@ from app.parsing.expression import Evaluator, NotConstant
 from app.parsing.initialiser import Declaration, declarations
 from app.parsing.links import link
 from app.parsing.modules import about, module_of, order
+from app.parsing.objects import Names, objects
 from app.parsing.preprocess import Definitions, Files, Notes, Unit, skipped_header
 from app.parsing.reports import arxml_tables, csv_table
 from app.parsing.scan import Variant
@@ -17,7 +18,7 @@ from app.parsing.source import Macro, SourceFile
 from app.parsing.structs import Types, numbers, types_in
 from app.parsing.tables import Builder, Column, Row, Table, grouped, macro_table
 from app.parsing.values import Values
-from app.parsing.views import OVERVIEW, views
+from app.parsing.views import OVERVIEW, inhibitions
 
 _GETTER = re.compile(
     r"\b(\w+)\s*\([^()]*\)\s*\{[^{}]*?GETBITS(?:8|16|32)?\s*\(\s*\(*\s*(\w+)\s*\[[^\]]*\]\s*\)?"
@@ -79,6 +80,7 @@ class Configuration:
     checks: list[Check]
     diagnostics: list[dict]
     files: int
+    paths: list[str]  # of all files that belong to it, also those of the static code
 
 
 def files_of(paths: Iterable[str], variant: Variant, variants: list[Variant]) -> list[str]:
@@ -171,7 +173,9 @@ class Reader:
         self.progress(0.88, "Connecting the modules")
         tables = grouped(self.tables)
         links = link(tables, self.number, self._unknown)
-        for table in views(links, self.numbers):
+        names = Names(self.numbers, self.number, list(self.definitions.macros()))
+        made = [*objects(links, names), inhibitions(links, self.numbers)]
+        for table in filter(None, made):
             links.tables[table.id] = table
         found = checks(links, self.number, self.numbers)
         modules = self._modules(links.tables.values())
@@ -188,7 +192,7 @@ class Reader:
         )
         return Configuration(
             self.variant, modules, ordered, self._macro_list(), found, self._diagnostics(),
-            len(self.own),
+            len(self.own), self.paths,
         )  # fmt: skip
 
     def _guarded(self, file: SourceFile, step: Callable[[SourceFile], None]) -> None:

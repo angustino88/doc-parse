@@ -127,13 +127,22 @@ table.plain { width: 100%; background: var(--plot); border: 1px solid var(--line
 .grid { flex: 1; min-width: 0; overflow: auto; }
 .grid-row { display: grid; min-width: 100%; border-bottom: 1px solid var(--line); }
 .grid-row > * { overflow: hidden; padding: 0 10px; line-height: 26px; text-overflow: ellipsis; white-space: nowrap; }
-.grid-head { position: sticky; top: 0; z-index: 2; background: var(--raised); font-weight: 600; }
+.grid-top { position: sticky; top: 0; z-index: 2; min-width: 100%; background: var(--raised); }
+.grid-head { font-weight: 600; }
+.grid-places > :not(.index, .fixed) { border-left: 1px solid var(--edge); font-weight: 500; }
 .grid-head button { justify-content: flex-start; height: 28px; background: none; border: 0; border-radius: 0; font-weight: 600; }
-.grid [role='row']:not(.grid-head) { position: absolute; top: 0; left: 0; min-width: 100%; cursor: pointer; }
-.grid [role='row']:not(.grid-head):hover { background: var(--chrome); }
+.grid [role='row']:not(.grid-head, .grid-places) { position: absolute; top: 0; left: 0; min-width: 100%; cursor: pointer; }
+.grid [role='row']:not(.grid-head, .grid-places):hover { background: var(--chrome); }
 .grid .special { color: var(--text-2); font-style: italic; }
 .grid .chosen, .grid .chosen:hover { background: var(--on-soft) !important; }
 .grid .index { color: var(--text-2); text-align: right; }
+/* So that the place is still named when only its last columns are in sight */
+.grid-places > * { overflow: clip; }
+.grid-places .stays { position: sticky; }
+/* The name stays in sight, because objects have many columns */
+.objects .index, .objects .fixed { position: sticky; z-index: 1; background: var(--plot); }
+.objects .index { left: 0; } .objects .fixed { left: 60px; border-right: 1px solid var(--line); }
+.objects .grid-top .index, .objects .grid-top .fixed { background: var(--raised); }
 .plain-button { height: auto; padding: 0; background: none; border: 0; color: inherit; font-weight: 400; }
 .details { width: 380px; flex: none; overflow: auto; padding: 14px 16px; background: var(--chrome); border-left: 1px solid var(--line); }
 .details dl { margin-top: 10px; }
@@ -141,6 +150,17 @@ table.plain { width: 100%; background: var(--plot); border: 1px solid var(--line
 .details dt { color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
 .details dd { overflow-wrap: anywhere; }
 .target { display: block; }
+.parts { columns: 340px; column-gap: 12px; }
+.parts section { break-inside: avoid; margin-bottom: 12px; padding: 12px 14px; background: var(--plot); border: 1px solid var(--line); border-radius: 6px; }
+.parts h2 { margin: 0; font-size: 15px; }
+.attributes { margin-top: 8px; }
+.attributes > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); }
+.attributes dt { color: var(--text-2); overflow-wrap: anywhere; } .attributes dd { overflow-wrap: anywhere; }
+.facts-list { margin: 0; max-width: 760px; font-size: 15px; }
+.connections { display: grid; gap: 6px; margin-top: 10px; overflow-wrap: anywhere; }
+.connections ul { display: grid; gap: 3px; }
+.connections button.link { margin: 0; }
+.found-file { margin-top: 8px; }
 
 dialog { width: min(620px, 94vw); max-height: 88vh; padding: 0; overflow: auto; background: var(--chrome); color: var(--text); border: 1px solid var(--line); border-radius: 8px; }
 dialog.wide { width: min(1100px, 94vw); }

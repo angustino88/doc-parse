@@ -2,7 +2,8 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { type Cell, call, type Index, type Page, type Row, search, type Table } from './api'
-import { hex, shown } from './cells'
+import { shown } from './cells'
+import { CellText, Connections } from './ObjectView'
 import { go, href, type Route, tableHref } from './route'
 import { ErrorText, fileName, number, plural, SearchField } from './ui'
 
@@ -69,11 +70,18 @@ export function TableView({ path, route, data, table, show }: Props) {
   const full = 60 + (grouped ? 260 : 0) + (named ? nameWidth : 0) + (second ? nameWidth : 0) + widths.reduce((a, b) => a + b, 0)
   const head = (text: string, column: number, note = '') => (
     <button key={`${column}${text}`} role="columnheader" title={note || undefined} aria-sort={sort?.column === column ? (sort.down ? 'descending' : 'ascending') : undefined}
-      onClick={() => setSort((now) => (now?.column !== column ? { column, down: false } : now.down ? null : { column, down: true }))}>
+      className={column === -1 ? 'fixed' : undefined} onClick={() => setSort((now) => (now?.column !== column ? { column, down: false } : now.down ? null : { column, down: true }))}>
       <span className="name">{text}</span>{sort?.column === column && <span aria-hidden>{sort.down ? '↓' : '↑'}</span>}
     </button>
   )
-  const position = (index: number) => { const row = loaded.get(index); if (row) change({ row: row.p }) }
+  // An object has a page of its own
+  const open = (index: number) => {
+    const row = loaded.get(index)
+    if (!row) return
+    if (table.groups.length) go(href(route.project, route.variant, 'table', { id: table.id, q, row: row.p }))
+    else change({ row: row.p })
+  }
+  const places = table.groups.map((group, i) => ({ group, columns: table.columns.filter((c) => c.group === i).length }))
   const module = data.modules.find((m) => m.name === table.module)
   return (
     <div className="table-view">
@@ -85,34 +93,46 @@ export function TableView({ path, route, data, table, show }: Props) {
         <p className="muted small">
           {module && <><a href={href(route.project, route.variant, 'module', { id: module.name })}>{module.name}</a>{' · '}</>}
           {table.type && `${table.type} · `}
-          {table.file ? <button className="link" title={table.file} onClick={() => show({ file: table.file, line: Math.max(1, table.line) })}>{fileName(table.file)}{table.line > 0 && `:${table.line}`}</button> : 'Put together from the tables of several modules'}
+          {table.file ? <button className="link" title={table.file} onClick={() => show({ file: table.file, line: Math.max(1, table.line) })}>{fileName(table.file)}{table.line > 0 && `:${table.line}`}</button> : 'Each row is one object, with what all files say about it. Open one to see where each value is from.'}
         </p>
         {table.problems.map((text) => <p key={text} className="warned small">Look at this: {text}.</p>)}
         <SearchField value={q} onChange={(text) => change({ q: text, row: undefined })} label="Filter by name or value" />
         <ErrorText error={error} />
       </div>
       <div className="table-body">
-        <div className="grid" ref={scroller} role="table" aria-rowcount={total + 1} aria-label={table.symbol}>
-          <div className="grid-row grid-head" role="row" style={{ gridTemplateColumns: template, width: full }}>
-            <span role="columnheader" className="index">No.</span>
-            {grouped && <span role="columnheader">Array</span>}
-            {named && head('Name', -1)}
-            {second && <span role="columnheader">Second name</span>}
-            {table.columns.map((c, i) => head(c.name, i, c.note))}
+        <div className={`grid${table.groups.length ? ' objects' : ''}`} ref={scroller} role="table" aria-rowcount={total + 1} aria-label={table.symbol}>
+          <div className="grid-top" style={{ width: full }}>
+            {places.length > 0 && (
+              <div className="grid-row grid-places" role="row" style={{ gridTemplateColumns: template }}>
+                <span role="columnheader" className="index" />{named && <span role="columnheader" className="fixed" />}
+                {places.map(({ group, columns }) => (
+                  <span key={`${group.title} ${group.symbol}`} role="columnheader" style={{ gridColumn: `span ${columns}` }} title={`${group.title} ${group.symbol}${group.how && `, ${group.how}`}`}>
+                    <span className="stays" style={{ left: 60 + (named ? nameWidth : 0) + 10 }}>{group.symbol ? <>{group.symbol} <span className="muted">{group.title}</span></> : group.title}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="grid-row grid-head" role="row" style={{ gridTemplateColumns: template }}>
+              <span role="columnheader" className="index">No.</span>
+              {grouped && <span role="columnheader">Array</span>}
+              {named && head('Name', -1)}
+              {second && <span role="columnheader">Second name</span>}
+              {table.columns.map((c, i) => head(c.name, i, c.note))}
+            </div>
           </div>
           {found === 0 && <p className="empty">No row has this.</p>}
           <div style={{ height: virtual.getTotalSize(), width: full, minWidth: '100%', position: 'relative' }}>
             {items.map((item) => {
               const row = loaded.get(item.index)
               return (
-                <div key={item.key} role="row" aria-rowindex={item.index + 2} onClick={() => position(item.index)}
+                <div key={item.key} role="row" aria-rowindex={item.index + 2} onClick={() => open(item.index)}
                   className={`grid-row${row?.k ? ' special' : ''}${row && row.p === chosen ? ' chosen' : ''}`}
                   style={{ gridTemplateColumns: template, transform: `translateY(${item.start}px)`, height: HEIGHT }}>
                   {row && (
                     <>
                       <span role="cell" className="index"><button className="plain-button" aria-label={`Details of row ${row.i}`}>{row.i}</button></span>
                       {grouped && <span role="cell" title={row.a}>{row.a}</span>}
-                      {named && <span role="cell" title={row.n}>{row.n || (row.k && <em className="muted">{row.k}</em>)}</span>}
+                      {named && <span role="cell" className="fixed" title={row.n}>{row.n || (row.k && <em className="muted">{row.k}</em>)}</span>}
                       {second && <span role="cell" title={row.m}>{row.m}</span>}
                       {table.columns.map((c, i) => <span role="cell" key={c.name}>{row.c[i] && <Value cell={row.c[i]} route={route} />}</span>)}
                     </>
@@ -163,7 +183,6 @@ function Details({ path, route, data, table, position, row, show, onClose }: Pro
   })
   const found = row ?? alone.data?.rows[0]
   if (!found) return null
-  const target = (id: string) => { const t = data.tables.find((x) => x.id === id); return t?.module === 'Overview' ? t.title : (t?.symbol ?? id) }
   return (
     <aside className="details" aria-label="Details of the row">
       <div className="line"><h2 className="wrap">{found.n || `Row ${found.i}`}</h2><span className="spacer" /><button className="quiet" onClick={onClose}>Close</button></div>
@@ -175,19 +194,15 @@ function Details({ path, route, data, table, position, row, show, onClose }: Pro
         {table.columns.map((column, i) => {
           const cell = found.c[i]
           if (!cell) return null
-          const { text, more } = shown(cell)
-          const other = hex(cell.v)
           return (
             <div key={column.name}>
               <dt title={column.note || undefined}>{column.name}</dt>
-              <dd>
-                {text}{more && <span className="muted"> = {more}</span>}{other && !text.toLowerCase().includes(other.toLowerCase()) && <span className="muted"> = {other}</span>}
-                {cell.to && <a className="target" href={tableHref(route, cell.to[0], cell.to[1])}>→ {target(cell.to[0])}, {cell.to[1]}</a>}
-              </dd>
+              <dd><CellText cell={cell} route={route} data={data} /></dd>
             </div>
           )
         })}
       </dl>
+      <Connections path={path} route={route} data={data} table={table} position={position} show={show} />
     </aside>
   )
 }

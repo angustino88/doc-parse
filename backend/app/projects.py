@@ -25,7 +25,7 @@ from app import github
 from app.config import get_settings, use_settings
 from app.errors import ToolError
 from app.intake import Store, clear, is_archive, safe_path, unpack
-from app.output import read_json, save
+from app.output import FORMAT, read_json, save
 from app.parsing.configuration import Reader
 from app.parsing.scan import Variant, find_variants
 from app.sample import sample_files
@@ -152,10 +152,18 @@ class Work:
         future.add_done_callback(lambda done: _finished(project_id, done))
 
     def resume(self) -> None:
-        """What was not complete when the server stopped."""
+        """What was not complete when the server stopped, or was written by an older version."""
         for leftover in root().glob(".deleted-*"):
             clear(leftover)
         for project in everything():
+            old = [
+                v for v in project["variants"]
+                if v["status"] == "ready" and v.get("format") != FORMAT
+            ]  # fmt: skip
+            if old:
+                for variant in old:
+                    variant["status"] = "waiting"
+                write(root() / project["id"], project)
             if project["status"] == "working":
                 self._submit(project["id"], None)
 
@@ -260,7 +268,7 @@ def _work(path: Path, project: dict, wanted: list[str] | None, token: str, say) 
             continue
         clear(final)
         temporary.rename(final)
-        entry["status"] = "ready"
+        entry |= {"status": "ready", "format": FORMAT}
     project |= {"status": "ready", "progress": 1.0, "step": ""}
     write(path, project)
 

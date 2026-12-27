@@ -85,7 +85,11 @@ def write(selection: Selection, target: Path) -> None:
     for table in selection.tables:
         tables.setdefault(table["module"], []).append(table)
     if found := tables.get("Overview"):
-        document.add_heading("Across the modules", 1)
+        document.add_heading("Objects, linked across the files", 1)
+        document.add_paragraph(
+            "Each row is one object, with what several files say about it. The Excel file has all "
+            "of its columns, and says which file each of them is from."
+        )
         for table in found:
             _table(document, selection, table)
     for module in selection.module_list:
@@ -237,6 +241,7 @@ def _table(document, selection: Selection, table: dict) -> None:
         text = ", ".join(f"{name} = {value[:60]}" for name, value in same[:20])
         notes.append(f"The same in all rows: {text}.")
     if left_out:
-        notes.append(f"Only in the Excel file: {', '.join(left_out)}.")
+        more = f" and {len(left_out) - 12} more" if len(left_out) > 12 else ""
+        notes.append(f"Only in the Excel file: {', '.join(left_out[:12])}{more}.")
     if notes:
         _quiet(document, " ".join(notes))

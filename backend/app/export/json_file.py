@@ -16,6 +16,8 @@ def _value(cell: dict | None) -> dict | None:
         result["symbols"] = cell["s"]
     if "to" in cell:
         result["target"] = {"table": cell["to"][0], "row": cell["to"][1]}
+    if "links" in cell:
+        result["targets"] = [{"name": n, "table": t, "row": r} for n, t, r in cell["links"]]
     return result
 
 
@@ -65,9 +67,14 @@ def write(selection: Selection, target: Path) -> None:
                     for key, long in (("m", "second_name"), ("k", "kind"), ("a", "array")):
                         if key in row:
                             entry[long] = row[key]
+                    if "o" in row:  # an object: which file says which of its columns
+                        entry["sources"] = [
+                            {"group": i, "table": o[0], "row": o[1], "file": o[2], "line": o[3]}
+                            for i, o in enumerate(row["o"]) if o
+                        ]  # fmt: skip
                     rows.append(entry)
                 head = {k: table[k] for k in ("id", "symbol", "kind", "type", "file", "line")}
-                head |= {"columns": table["columns"], "rows": rows}
+                head |= {"columns": table["columns"], "groups": table["groups"], "rows": rows}
                 out.write(b"," * bool(place) + orjson.dumps(head))
             out.write(b"]}")
         connections = [{"from": a, "to": b, "count": n} for (a, b), n in links.items()]

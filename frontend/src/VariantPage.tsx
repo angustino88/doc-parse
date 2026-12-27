@@ -2,10 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { call, type Check, type Difference, exportAddress, type Found, type Index, type Module, type Note, type Project, search, type Table, type Variant, variantPath } from './api'
 import { Defines } from './Defines'
+import { ObjectView } from './ObjectView'
 import { go, href, type Route, tableHref } from './route'
 import { Source } from './Source'
 import { TableView } from './TableView'
-import { Dialog, ErrorText, fileName, number, plural, SearchField, State } from './ui'
+import { Dialog, ErrorText, fileName, number, SearchField, State } from './ui'
 
 export interface Place { file: string; line: number }
 
@@ -20,11 +21,12 @@ export function VariantPage({ route, project, variant }: { route: Route; project
   const id = route.query.get('id')
   const table = data.tables.find((t) => t.id === id)
   const page = { path, route, data, show: setSource }
+  const row = route.query.get('row')
   return (
     <div className="variant">
       <Side {...page} onSave={() => setSaving(true)} />
       <main className="content">
-        {route.view === 'table' ? (table ? <TableView key={table.id} {...page} table={table} /> : <p className="empty">This table is not in this variant.</p>)
+        {route.view === 'table' ? (table ? (table.groups.length > 0 && row !== null ? <ObjectView key={`${table.id} ${row}`} {...page} table={table} position={Number(row)} /> : <TableView key={table.id} {...page} table={table} />) : <p className="empty">This table is not in this variant.</p>)
           : route.view === 'defines' ? <Defines {...page} />
           : route.view === 'checks' ? <Checks checks={data.checks} />
           : route.view === 'notes' ? <Notes path={path} show={setSource} />
@@ -71,7 +73,7 @@ function Side({ path, route, data, onSave }: PageProps & { onSave: () => void })
           {link('defines', 'Defines')}
           {link('notes', 'Notes', data.summary.problems)}
           {link('compare', 'Compare variants')}
-          <Group name="Overview" title="Across the modules" tables={byModule.get('Overview') ?? []} open={open} toggle={toggle} route={route} />
+          <Group name="Overview" title="Objects" tables={byModule.get('Overview') ?? []} open={open} toggle={toggle} route={route} />
           <h3>Modules</h3>
           {data.modules.filter((m) => m.configured).map((m) => (
             <Group key={m.name} name={m.name} title={m.name} tables={byModule.get(m.name) ?? []} open={open} toggle={toggle} route={route} />
@@ -137,10 +139,11 @@ function Overview({ route, data, project }: PageProps & { project: Project }) {
         <div><dt>Rows</dt><dd>{number(summary.rows)}</dd></div>
         <div><dt>Checks</dt><dd><a href={href(route.project, route.variant, 'checks')}>{summary.checks.failed ? <span className="error-text">{summary.checks.failed} failed</span> : `${summary.checks.ok} passed`}</a></dd></div>
       </dl>
-      <h2>Across the modules</h2>
+      <h2>Objects</h2>
+      <p className="muted">Each of them brings together what all files say about one event, one DTC, one CAN message.</p>
       <ul className="cards">
         {data.tables.filter((t) => t.module === 'Overview').map((t) => (
-          <li key={t.id}><a href={tableHref(route, t.id)}><strong>{t.title}</strong><span className="muted">{plural(t.rows, 'row')}</span></a></li>
+          <li key={t.id}><a href={tableHref(route, t.id)}><strong>{t.title}</strong><span className="muted">{number(t.rows)}</span></a></li>
         ))}
       </ul>
       <h2>Modules</h2>
@@ -312,7 +315,7 @@ function Download({ project, variant, modules, onClose }: { project: Project; va
         <legend>What is in it</legend>
         <div className="buttons"><button onClick={() => setChosen(new Set(names))}>All</button><button onClick={() => setChosen(new Set())}>None</button></div>
         <div className="modules">
-          {names.map((name) => <label key={name} className="check"><input type="checkbox" checked={chosen.has(name)} onChange={() => toggle(name)} />{name === 'Overview' ? 'Across the modules' : name}</label>)}
+          {names.map((name) => <label key={name} className="check"><input type="checkbox" checked={chosen.has(name)} onChange={() => toggle(name)} />{name === 'Overview' ? 'Objects' : name}</label>)}
         </div>
       </fieldset>
       <ul className="kinds">

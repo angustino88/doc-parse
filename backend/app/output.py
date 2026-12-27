@@ -10,6 +10,8 @@ import orjson
 from app.parsing.configuration import Configuration
 from app.parsing.tables import Table
 
+FORMAT = 2  # of what is written here. Results with another one are read again
+
 
 def _write(path: Path, data: object) -> None:
     path.write_bytes(orjson.dumps(data))
@@ -23,11 +25,33 @@ def table_data(table: Table) -> list[dict]:
     rows = []
     for row in table.rows:
         entry = {"i": row.index, "n": row.name, "l": row.line, "c": row.cells}
-        for key, value in (("m", row.more), ("k", row.kind), ("a", row.array)):
+        for key, value in (("m", row.more), ("k", row.kind), ("a", row.array), ("o", row.origins)):
             if value:
                 entry[key] = value
         rows.append(entry)
     return rows
+
+
+def connections(result: Configuration) -> dict[str, dict[str, list]]:
+    """For each row, by "table number:row": the objects that it is about, and who points to it."""
+    numbers = {table.id: i for i, table in enumerate(result.tables)}
+    found: dict[str, dict[str, list]] = {}
+    for number, table in enumerate(result.tables):
+        for place, row in enumerate(table.rows):
+            for group, origin in zip(table.groups, row.origins):
+                if group.own and origin and origin[0] in numbers:
+                    key = f"{numbers[origin[0]]}:{origin[1]}"
+                    entry = found.setdefault(key, {}).setdefault("objects", [])
+                    if [number, place] not in entry:
+                        entry.append([number, place])
+            if table.kind == "view":
+                continue  # it only repeats what other tables say
+            for column, cell in enumerate(row.cells):
+                if cell and (target := cell.get("to")) and target[0] in numbers:
+                    key = f"{numbers[target[0]]}:{target[1]}"
+                    entry = found.setdefault(key, {}).setdefault("used", [])
+                    entry.append([number, place, column])
+    return found
 
 
 def save(result: Configuration, root: Path, folder: Path) -> dict:
@@ -42,6 +66,7 @@ def save(result: Configuration, root: Path, folder: Path) -> dict:
                 "kind": table.kind, "type": table.ctype, "file": table.file, "line": table.line,
                 "title": table.title, "rows": len(table.rows), "problems": table.problems,
                 "columns": [asdict(c) for c in table.columns],
+                "groups": [asdict(g) for g in table.groups],
                 "arrays": sum(1 for _ in table.arrays) if table.title else 0,
                 "named": any(r.name for r in table.rows), "second": any(r.more for r in table.rows),
             }
@@ -64,6 +89,8 @@ def save(result: Configuration, root: Path, folder: Path) -> dict:
         "problems": sum(d["level"] != "info" for d in result.diagnostics),
     }
     _write(folder / "names.json", names)
+    _write(folder / "connections.json", connections(result))
+    _write(folder / "paths.json", result.paths)
     _write(folder / "macros.json", result.macros)
     _write(folder / "diagnostics.json", result.diagnostics)
     _write(
@@ -102,6 +129,14 @@ class Result:
     @property
     def diagnostics(self) -> list[dict]:
         return _cached(self.folder / "diagnostics.json")
+
+    @property
+    def connections(self) -> dict[str, dict[str, list]]:
+        return _cached(self.folder / "connections.json")
+
+    @property
+    def paths(self) -> list[str]:
+        return _cached(self.folder / "paths.json")
 
     @property
     def names(self) -> list[list]:

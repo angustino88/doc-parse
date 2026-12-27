@@ -1,8 +1,10 @@
 import pytest
 
+from app.parsing.configuration import Reader
 from app.parsing.expression import Evaluator, NotConstant
 from app.parsing.initialiser import declarations
 from app.parsing.scan import find_variants, is_useful
+from app.sample import sample_files
 
 
 def table(configuration, id):
@@ -99,3 +101,82 @@ def test_an_expression_cannot_run_away():
     for text in ("1 << 100000000", "a", "1 / 0", "(" * 50_000, "99999999999 * 99999999999"):
         with pytest.raises(NotConstant):
             Evaluator(lambda _name: None).evaluate(text)
+
+
+def object_of(found, name):
+    """What each place says about one object: {(file, array): {column: text}}."""
+    row = next(r for r in found.rows if r.name == name)
+    result = {}
+    for column, cell in zip(found.columns, row.cells, strict=True):
+        if cell:
+            group = found.groups[column.group]
+            result.setdefault((group.title, group.symbol), {})[column.name] = cell
+    return result
+
+
+def test_an_event_has_its_attributes_from_all_files(configurations):
+    events = table(configurations["beta"], "Overview.Events")
+    event = object_of(events, "BrakePressure_OpenLoad_2")
+    summary = event["Summary", ""]
+    assert summary["DTC"]["to"] == ["Overview.DTCs", 1] and summary["DTC code"]["v"] == 0x511111
+    assert summary["Blocks"]["v"] == ["Fid_WheelSpeed"]
+    assert summary["Enable conditions"]["v"] == "IgnitionOn, VoltageOk"
+    code = "Dem_Cfg_Events_DataStructures.c"
+    assert event[code, "Dem_EvtParam_32"]["data4.IsRecoverable"]["v"] == 1
+    assert event[code, "Dem_EvtParam_16"]["data1"]["v"] == 503
+    assert event["Dem_DDL.csv", "Dem_DDL"]["ComponentRef"]["r"] == "Component_BrakePressure"
+    # The define has the name in capital letters
+    assert event["Dem_Cfg_Deb.h", "DEM_DEBPARAM_IDX_…"]["DEM_DEBPARAM_IDX"]["v"] == 0
+    assert event[code, "Dem_Cfg_Dtc_8"]["data1.Kind"]["v"] == 2
+
+
+@pytest.mark.parametrize(
+    ("event", "name", "value"),
+    [
+        ("BatteryState_ShortToGround_5", "TimeFailedThreshold", 500),
+        ("WheelSpeed_Implausible_4", "SUSPICIOUS_THRESHOLD", 32),
+        ("SteeringAngle_Timeout_3", "FAIL", 200),
+    ],
+)
+def test_debouncing_is_from_the_table_of_the_method(configurations, event, name, value):
+    events = table(configurations["beta"], "Overview.Events")
+    groups = object_of(events, event)
+    debouncing = [cells for (_, symbol), cells in groups.items() if "PARAMSET" in symbol]
+    assert len(debouncing) == 1 and debouncing[0][name]["v"] == value
+
+
+def test_every_value_of_an_object_says_where_it_is_from(configurations):
+    for configuration in configurations.values():
+        tables = {t.id: t for t in configuration.tables}
+        for found in (t for t in configuration.tables if t.groups):
+            assert len({c.name for c in found.columns}) == len(found.columns)
+            for row in found.rows:
+                assert len(row.cells) == len(found.columns)
+                assert len(row.origins) == len(found.groups)
+                for column, cell in zip(found.columns, row.cells, strict=True):
+                    assert not cell or column.group == 0 or row.origins[column.group]
+                    for id, place in [cell["to"]] if cell and "to" in cell else []:
+                        assert place < len(tables[id].rows)
+
+
+def test_objects_know_each_other(configurations):
+    beta = configurations["beta"]
+    dtc = object_of(table(beta, "Overview.DTCs"), "DTC_BrakePressure_2")["Summary", ""]
+    assert "BrakePressure_OpenLoad_2" in dtc["Events"]["v"]
+    function = object_of(table(beta, "Overview.Functions"), "Fid_WheelSpeed")["Summary", ""]
+    assert "BrakePressure_OpenLoad_2" in function["Blocked by"]["v"]
+
+
+def test_reports_are_compared_with_the_code(tmp_path):
+    files = sample_files()
+    path = next(p for p in files if p.endswith("BETA/Dem_Debounce.csv"))
+    files[path] = files[path].replace(b"OpenLoad_2;2;", b"OpenLoad_2;7;")
+    for name, data in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(data)
+    variants = find_variants(sorted(files))
+    beta = next(v for v in variants if v.id == "beta")
+    checks = Reader(tmp_path, sorted(files), beta, variants).read().checks
+    failed = [c for c in checks if c.state == "failed"]
+    assert [c.id for c in failed] == ["ddl"]
+    assert "BrakePressure_OpenLoad_2: EventId 7 in Dem_Debounce.csv" in failed[0].examples[0]

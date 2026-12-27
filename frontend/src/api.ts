@@ -15,18 +15,26 @@ export interface Project {
 export interface Module {
   name: string; group: string; about: string; files: string[]; version: string; generator: string; editors: string[]; configured: boolean
 }
-export interface Column { name: string; source: 'struct' | 'comment' | 'header' | 'bits' | 'position'; note: string }
+export interface Column { name: string; source: 'struct' | 'comment' | 'header' | 'bits' | 'position'; note: string; group: number | null }
+/** Columns of an object from the same place: file, array or define, why it belongs to the object */
+export interface Group { title: string; symbol: string; how: string; own: boolean }
 export interface Table {
   id: string; module: string; symbol: string; kind: string; type: string; file: string; line: number
-  title: string; rows: number; problems: string[]; columns: Column[]; arrays: number; named: boolean; second: boolean
+  title: string; rows: number; problems: string[]; columns: Column[]; groups: Group[]; arrays: number; named: boolean; second: boolean
 }
 export type CheckState = 'ok' | 'failed' | 'skipped'
 export interface Check { id: string; title: string; state: CheckState; detail: string; examples: string[] }
 export interface Index { variant: Variant; summary: Summary; modules: Module[]; tables: Table[]; checks: Check[] }
-/** raw text, value, kind, symbols, link to [table, row] */
-export interface Cell { r: string; v?: number | string | boolean | null | unknown[]; t: string; s?: string[]; to?: [string, number] }
-/** position, index in the array, name, line, cells, second name, kind, array */
-export interface Row { p: number; i: number; n: string; l: number; c: (Cell | null)[]; m?: string; k?: string; a?: string }
+/** raw text, value, kind, symbols, link to [table, row], or for a list several: [name, table, row] */
+export interface Cell { r: string; v?: number | string | boolean | null | unknown[]; t: string; s?: string[]; to?: [string, number]; links?: [string, string | null, number][] }
+/** Where a group of columns is from: table, row, file, line */
+export type Origin = [string | null, number | null, string, number]
+/** position, index in the array, name, line, cells, second name, kind, array, and of an object the origins */
+export interface Row { p: number; i: number; n: string; l: number; c: (Cell | null)[]; m?: string; k?: string; a?: string; o?: (Origin | null)[] }
+export interface Thing { table: string; row: number; name: string }
+export interface Use extends Thing { index: number; column: string; file: string; line: number; objects: Thing[] }
+export interface Related { objects: Thing[]; used: Use[]; used_total: number }
+export interface Places { name: string; total: number; files: { file: string; lines: { line: number; text: string }[] }[] }
 export interface Macro { module: string; name: string; raw: string; value?: number | string | boolean; kind: string; file: string; line: number; comment?: string }
 export interface Note { level: 'error' | 'warning' | 'info'; about: string; text: string; count: number; places: string[] }
 export interface Found {

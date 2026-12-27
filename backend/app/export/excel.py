@@ -54,9 +54,13 @@ class _Writer:
         names = _Names()
         self.fixed = {n: names.add(n) for n in ("Summary", "Tables", "Checks", "Defines", "Notes")}
         self.sheets = {}
+        # Above the names of the columns, objects have a line with the files
+        self.heads = {t["id"]: 2 if t["groups"] else 1 for t in selection.tables}
         for table in selection.tables:
             symbol = table["symbol"]
             prefix = f"{table['module']}_"
+            if table["title"] and table["module"] == "Overview":
+                symbol, prefix = table["title"], ""
             short = symbol if symbol.lower().startswith(prefix.lower()) else prefix + symbol
             self.sheets[table["id"]] = names.add(short)
 
@@ -69,14 +73,22 @@ class _Writer:
         self._defines()
         self._notes()
 
-    def _sheet(self, name: str, heads: list[str], widths: list[int], rows: int):
+    def _sheet(
+        self, name: str, heads: list[str], widths: list[int], rows: int,
+        above: list[str] | None = None, columns: int = 0,
+    ):  # fmt: skip
+        """`columns` stay in sight when the sheet is moved to the side."""
         sheet = self.book.add_worksheet(name)
-        for index, (head, width) in enumerate(zip(heads, widths, strict=True)):
+        for index, width in enumerate(widths):
             sheet.set_column(index, index, width)
-            sheet.write_string(0, index, head[:_LONGEST], self.head)
-        sheet.freeze_panes(1, 0)
+        for index, text in enumerate(above or ()):
+            sheet.write_string(0, index, text[:_LONGEST], self.head)
+        line = 1 if above else 0
+        for index, head in enumerate(heads):
+            sheet.write_string(line, index, head[:_LONGEST], self.head)
+        sheet.freeze_panes(line + 1, columns)
         if rows:
-            sheet.autofilter(0, 0, rows, len(heads) - 1)
+            sheet.autofilter(line, 0, line + rows, len(heads) - 1)
         return sheet
 
     def _summary(self) -> None:
@@ -157,9 +169,17 @@ class _Writer:
                 spread.append((index, written))
                 heads.append(column["name"] + (" (written)" if written else ""))
                 widths.append(min(max(len(heads[-1]) + 3, 34 if written else 14), 60))
-        sheet = self._sheet(self.sheets[table["id"]], heads, widths, len(rows))
+        above, columns = None, 0
+        if table["groups"]:
+            columns = len(heads) - len(spread)
+            above, before = [""] * columns, None
+            for index, _written in spread:
+                group = table["groups"][table["columns"][index]["group"]]
+                above.append("" if group is before else _place(group))
+                before = group
+        sheet = self._sheet(self.sheets[table["id"]], heads, widths, len(rows), above, columns)
         links = 0
-        for line, row in enumerate(rows, 1):
+        for line, row in enumerate(rows, self.heads[table["id"]]):
             quiet = self.quiet if "k" in row else None
             sheet.write_number(line, 0, row["i"], quiet)
             texts = [row.get("a", "")] * grouped + [row["n"]] + [row.get("m", "")] * more
@@ -175,7 +195,8 @@ class _Writer:
                 carries = written or index not in twice  # the link is only on one of the two
                 if target and carries and target[0] in self.sheets and links < _MOST_LINKS:
                     links += 1
-                    place = f"internal:'{self.sheets[target[0]]}'!A{target[1] + 2}"
+                    there = target[1] + self.heads[target[0]] + 1
+                    place = f"internal:'{self.sheets[target[0]]}'!A{there}"
                     sheet.write_url(line, column, place, self.link, cell["r"][:_LONGEST])
                 elif written:
                     sheet.write_string(line, column, cell["r"][:_LONGEST], quiet)
@@ -221,6 +242,11 @@ class _Writer:
             sheet.write_string(line, 2, note["text"][:_LONGEST])
             sheet.write_number(line, 3, note["count"])
             sheet.write_string(line, 4, "\n".join(note["places"][:5]))
+
+
+def _place(group: dict) -> str:
+    text = ", ".join(x for x in (group["title"], group["symbol"]) if x)
+    return f"{text} ({group['how']})" if group["how"] else text
 
 
 def _has_name(cell: dict | None) -> bool:

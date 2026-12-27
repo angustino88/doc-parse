@@ -63,6 +63,28 @@ def test_example_from_start_to_end(client, wait, example):
     assert client.get(base).status_code == 404
 
 
+def test_an_object_and_what_is_connected_with_it(client, example):
+    base = f"/api/v1/projects/{example['id']}/variants/beta"
+    event = {"id": "Overview.Events", "row": 2}
+    used = client.get(f"{base}/related", params=event).json()["used"]
+    assert [(u["table"], u["column"]) for u in used] == [
+        ("CanSM.CanSM_Network_Config_acst", "BusOffErrID")
+    ]
+    row = {"id": "Dem.Dem_EvtParam_32", "row": 3}
+    objects = client.get(f"{base}/related", params=row).json()["objects"]
+    name = "SteeringAngle_Timeout_3"
+    assert objects == [{"table": "Overview.Events", "row": 2, "name": name}]
+
+    places = client.get(f"{base}/places", params=event).json()
+    lines = [line["text"] for f in places["files"] for line in f["lines"]]
+    assert places["total"] == len(lines) and any("STEERINGANGLE_TIMEOUT_3" in t for t in lines)
+    assert not any("Timeout_39" in t for t in lines)
+    assert {f["file"].rpartition("/")[2] for f in places["files"]} >= {"Dem_DDL.csv", "FiM_Cfg.c"}
+    for path in ("related", "places"):
+        for wrong in ({"id": "Overview.Events", "row": 9999}, {"id": "None", "row": 0}):
+            assert client.get(f"{base}/{path}", params=wrong).status_code == 404
+
+
 def test_documents(client, example):
     base = f"/api/v1/projects/{example['id']}/variants/beta/export"
     book = openpyxl.load_workbook(io.BytesIO(client.get(f"{base}/xlsx").content))
@@ -71,6 +93,10 @@ def test_documents(client, example):
     rows = list(sheet.iter_rows(values_only=True))
     assert rows[2][:2] == (1, "BrakePressure_1_Beta_OUT")
     assert rows[2][rows[0].index("TxPduCanId")] == 0x110
+
+    events = list(book["Diagnostic events"].iter_rows(values_only=True))
+    assert "Dem_DDL.csv, Dem_DDL (same name)" in events[0]
+    assert events[3][:3] == (2, "BrakePressure_OpenLoad_2", 2)
 
     data = json.loads(client.get(f"{base}/json?modules=CanIf").content)
     assert list(data["modules"]) == ["CanIf"]

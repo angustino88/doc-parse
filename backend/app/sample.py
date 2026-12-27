@@ -387,6 +387,10 @@ def _dem(kind: _Kind) -> dict[str, str]:
     )
     ids += f"#define DEM_EVENTID_COUNT  {kind.events}u\n"
     dtc_of = [i % kind.dtcs + 1 for i in range(kind.events)]
+    conditions = ["IgnitionOn", "VoltageOk", "NetworkAwake"]
+    ids += "".join(
+        f"#define DemConf_DemEnableCondition_{c}   {i}u\n" for i, c in enumerate(conditions)
+    )
     links = ""
     links += "".join(f"#define DemConf_DemDTCClass_{d}   {i}u\n" for i, d in enumerate(dtcs, 1))
     links += f"""#define DEM_DTCID_COUNT  {kind.dtcs}u
@@ -405,9 +409,11 @@ const Dem_DtcIdType Dem_MapEventIdToDtcId[DEM_EVENTID_COUNT+1u] = \\
                      for d, e in zip(dtc_of, events))  # fmt: skip
     links += "}; \\\n\n#endif\n"
     methods = ["DEM_DEBMETH_IDX_MONINTERNAL", "DEM_DEBMETH_IDX_ARTIME", "DEM_DEBMETH_IDX_ARCTR"]
+    groups = ["0u", "DEM_ENCOGRPIDX_Running", "0u", "DEM_ENCOGRPIDX_Network"]
     packed32 = "".join(
         "  { ( (uint32)(DEM_EVTCAT_NONE&0xFu) << 0) + ( (uint32)(0&0x1FFu) << 4) + "
-        f"( (uint32)({i % 3}u&0x1FFu) << 13) + ( (uint32)({i % 5}&0xFu) << 22), "
+        f"( (uint32)(DEM_DEBPARAM_IDX_{e.upper()}&0x1FFu) << 13) + ( (uint32)({i % 5}&0xFu) << 22) + "
+        f"( (uint32)({groups[i % 4]}&0xFu) << 28), "
         f"( (uint32)({i % 2}&0x1u) << 0) + ( (uint32)(DEM_RECOVERABLE&0x1u) << 1) + "
         f"( (uint32)({methods[i % 3]}&0x3u) << 13) }}, /* {e} */\n"
         for i, e in enumerate(events)
@@ -425,6 +431,20 @@ const Dem_EvtParam_32Type Dem_EvtParam_32[{kind.events + 1}] =
 {{
   {{ 0, 0 }}, {noise}
 {packed32}}};
+const Dem_Cfg_Dtc_8Type Dem_Cfg_Dtc_8[{kind.dtcs + 1}] =
+{{
+  {{ 0 }}, {noise}
+{
+        "".join(
+            f"  {{ ( (uint8)({1 + i % 2}u&0x3u) << 0) + ( (uint8)({i % 2}u&0x1u) << 4) }}, /* {d} */"
+            + chr(10)
+            for i, d in enumerate(dtcs)
+        )
+    }}};
+const uint8 Dem_DtcSeverity[{kind.dtcs + 1}] =
+{{
+  0,
+{"".join(f"  {(2, 4, 8)[i % 3]}u," + chr(10) for i in range(kind.dtcs))}}};
 const volatile Dem_Cfg_CalibDtc_32Type Dem_Cfg_CalibDtc_32[{kind.dtcs + 1}] =
 {{
   {{ 0 }}, {noise}
@@ -438,6 +458,8 @@ const volatile Dem_Cfg_CalibDtc_32Type Dem_Cfg_CalibDtc_32[{kind.dtcs + 1}] =
 DEM_MAP_EVENTID_DTCID
 """
     types = """#include "Dem_Cfg_EventId.h"
+#include "Dem_Cfg_Deb.h"
+#include "Dem_Cfg_EnableCondition.h"
 #define DEM_RECOVERABLE 1u
 #define DEM_EVTCAT_NONE 0u
 #define DEM_DEBMETH_IDX_MONINTERNAL (0u)
@@ -446,6 +468,7 @@ DEM_MAP_EVENTID_DTCID
 typedef struct { uint16 data1; } Dem_EvtParam_16Type;
 typedef struct { uint32 data2; uint32 data4; } Dem_EvtParam_32Type;
 typedef struct { uint32 data1; } Dem_Cfg_CalibDtc_32Type;
+typedef struct { uint8 data1; } Dem_Cfg_Dtc_8Type;
 extern const Dem_EvtParam_32Type Dem_EvtParam_32[];
 
 DEM_INLINE uint8 Dem_EvtParam_GetEventPriority(Dem_EventIdType id)
@@ -456,6 +479,19 @@ DEM_INLINE uint8 Dem_EvtParam_GetDebounceMethodIndex(Dem_EventIdType id)
 {
    return (uint8) RBA_DIAGLIB_GETBITS32(Dem_EvtParam_32[id].data4, 13, 2);
 }
+DEM_INLINE uint8 Dem_Cfg_Dtc_GetKind(Dem_DtcIdType id)
+{
+   return RBA_DIAGLIB_GETBITS8(Dem_Cfg_Dtc_8[id].data1, 0, 2);
+}
+DEM_INLINE uint8 Dem_Cfg_Dtc_GetFuncUnit(Dem_DtcIdType id)
+{
+   return RBA_DIAGLIB_GETBITS8(Dem_Cfg_Dtc_8[id].data1, 4, 1);
+}
+"""
+    enable = """#define DEM_ENCOGROUP_Running   { 0u|1u|2u }
+#define DEM_ENCOGROUP_Network   { 0u|4u }
+#define DEM_ENCOGRPIDX_Running   (0u+1u)
+#define DEM_ENCOGRPIDX_Network   (1u+1u)
 """
     debounce = """#define DEM_CFG_DEBCOUNTERCLASS_PARAMSETS \\
 { \\
@@ -464,13 +500,39 @@ DEM_INLINE uint8 Dem_EvtParam_GetDebounceMethodIndex(Dem_EventIdType id)
    ,{ 100, -2, 50 } /* slow */ \\
    ,DEM_DEBCOUNTERBASECLASS_INIT(10, -10, 0) \\
 }
+#define DEM_CFG_DEBARTIME_PARAMSET1 \\
+{ \\
+   /* TimeFailedThreshold, TimePassedThreshold */ \\
+   { 100, 200 } \\
+   ,{ 500, 1000 } \\
+   ,{ 20, 20 } \\
+}
+#define DEM_CFG_DEBMONINTERNAL_PARAMSET \\
+{ \\
+   /* SUSPICIOUS_THRESHOLD, UNUSED */ \\
+   { 64, 0 } \\
+   ,{ 32, 0 } \\
+   ,{ 16, 0 } \\
+}
 #define DEM_ENCOBM_IgnitionOn   {0u|1u}
 #define DEM_CFG_DEBUG_OFF STD_OFF
 #define DEM_CFG_DEBUG DEM_CFG_DEBUG_OFF
 """
-    report = "EventParameter;UniqueId;EventId;DTCClassRef;DemDtcValue;Recoverable;OperationCycle;\n"
+    debounce += "".join(
+        f"#define DEM_DEBPARAM_IDX_{e.upper()}   {i // 3 % 3}u\n" for i, e in enumerate(events)
+    )
+    times = "EventParameter;EventId;Debouncing method;CallbackGetFDC;\n"
+    times += "".join(
+        f"{e};{i + 1};{('MONITOR_INTERNAL', 'TIME', 'COUNTER')[i % 3]};-;\n"
+        for i, e in enumerate(events)
+    )
+    report = (
+        "EventParameter;UniqueId;EventId;DTCClassRef;DemDtcValue;Recoverable;OperationCycle;"
+        "ComponentRef;CallbackEventStatusChanged;\n"
+    )
     report += "".join(
-        f"{e};0x{500 + 3 * i:x};{i + 1};{dtcs[d - 1]};0x{0x510000 + 0x1111 * (d - 1):06X};true;-;\n"
+        f"{e};0x{500 + 3 * i:x};{i + 1};{dtcs[d - 1]};0x{0x510000 + 0x1111 * (d - 1):06X};true;"
+        f"PowerCycle;Component_{e.split('_')[0]};{'-' if i % 4 else 'Demo_StatusChanged_' + e};\n"
         for i, (e, d) in enumerate(zip(events, dtc_of))
     )
     version = "#define DEM_SW_MAJOR_VERSION 11\n#define DEM_SW_MINOR_VERSION 40\n#define DEM_SW_PATCH_VERSION 0\n"
@@ -481,7 +543,9 @@ DEM_INLINE uint8 Dem_EvtParam_GetDebounceMethodIndex(Dem_EventIdType id)
         "Dem_Cfg_Version.h": _guarded("Dem_Cfg_Version.h", version),
         "Dem_Cfg_Events_DataStructures.h": _guarded("Dem_Cfg_Events_DataStructures.h", types),
         "Dem_Cfg_Events_DataStructures.c": data,
+        "Dem_Cfg_EnableCondition.h": _guarded("Dem_Cfg_EnableCondition.h", enable),
         "Dem_DDL.csv": report,
+        "Dem_Debounce.csv": times,
     }
 
 

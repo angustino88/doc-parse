@@ -8,6 +8,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 from app.parsing.links import Links
+from app.parsing.objects import spelling
+from app.parsing.tables import Group
 from app.parsing.views import Part, part
 
 MOST = 50  # examples of one check
@@ -75,7 +77,7 @@ def checks(
         _receive_objects(links, number),
         _signal_pdus(links),
         _codes(links),
-        _unique_ids(links),
+        _reports(links),
         _offsets(links),
         _blocks(links),
         _structs(links),
@@ -227,23 +229,48 @@ def _codes(links: Links) -> Check:
     return _result(id, title, wrong, f"{len(seen)} codes")
 
 
-def _unique_ids(links: Links) -> Check:
-    id, title = "ddl", "Dem_DDL.csv says the same as the C code"
-    report, ids = part(links, "Dem_DDL"), part(links, "Dem_EvtParam_16")
-    if not report or not ids or report.table.column("^UniqueId$") is None:
-        return _skipped(id, title, "Dem_DDL.csv and the events of Dem")
-    wrong, count = [], 0
-    for row in report:
-        event, unique = report.value(row, "^EventId$"), report.value(row, "^UniqueId$")
-        found = ids.row(event)
-        if not found:
-            wrong.append(f"{row.name}: there is no event {event} in the C code")
-            continue
-        count += 1
-        value = next((c["v"] for c in reversed(found.cells) if c and "v" in c), None)
-        if value != unique:
-            wrong.append(f"{row.name}: {unique} in the CSV file, {value} in the C code")
-    return _result(id, title, wrong, f"{count} events")
+def _reports(links: Links) -> Check:
+    """The same event in the reports and in the code. objects.py put them side by side."""
+    id, title = "ddl", "The CSV reports of Dem say the same as the C code"
+    events = links.tables.get("Overview.Events")
+    reports = [(i, g) for i, g in enumerate(events.groups if events else ()) if _is_report(g)]
+    if not events or not reports:
+        return _skipped(id, title, "the CSV reports and the events of Dem")
+    unique = part(links, "Dem_EvtParam_16")
+    code = events.column("^DTC code$")
+    wrong, seen = [], set()
+    for number, group in reports:
+        columns = {
+            c.name.rpartition(".")[2]: i for i, c in enumerate(events.columns) if c.group == number
+        }
+        for row in events.rows:
+            if row.origins[number] is None:
+                continue
+            seen.add(row.index)
+            found = unique.row(row.index) if unique else None
+            own = next(
+                (c["v"] for c in reversed(found.cells if found else ()) if c and "v" in c), None
+            )
+            dtc = (row.cells[code] if code is not None else None) or {}
+            values = {"EventId": row.index, "UniqueId": own, "DemDtcValue": dtc.get("v")}
+            for name, value in values.items():
+                said = row.cells[columns[name]] if name in columns else None
+                if value is not None and said and said.get("v") != value:
+                    wrong.append(
+                        f"{row.name}: {name} {said['r']} in {group.title}, {value} in the C code"
+                    )
+    known = {spelling(row.name) for row in events.rows}
+    for _, group in reports:
+        wrong += [
+            f"{row.name}: in {group.title}, but not in the C code"
+            for row in part(links, group.symbol)
+            if row.name and spelling(row.name) not in known
+        ]
+    return _result(id, title, wrong, f"{len(seen)} events")
+
+
+def _is_report(group: Group) -> bool:
+    return group.title.lower().endswith(".csv")
 
 
 def _offsets(links: Links) -> Check:

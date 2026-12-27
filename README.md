@@ -4,9 +4,8 @@ A web tool that reads the generated configuration of an AUTOSAR basic software (
 and ARXML) and makes documents from it: Excel, Word and JSON, and tables to look at in the browser.
 
 The generated code has its values in long lists without names, in macros, in packed bits and in
-comments. The tool puts the names back, calculates the values, and follows the numbers from one module
-to another: from a CAN message to its PDU, its signals and the module that gets it, from an event to
-its DTC, from an NVRAM block to its place in the flash.
+comments. The tool puts the names back, calculates the values, and links the files with each other: all
+that they say about one event, one DTC, one CAN message, one signal or one NVRAM block is in one place.
 
 ## Start
 
@@ -48,7 +47,7 @@ under **Notes**.
 
 | | |
 |---|---|
-| **Excel** | All rows. One sheet for each table with links between them, and sheets with the checks, defines and notes. A value that has a name in the code has a second column with it. |
+| **Excel** | All rows. One sheet for each table with links between them, one for each kind of object with the file above each column, and sheets with the checks, defines and notes. A value that has a name in the code has a second column with it. |
 | **Word** | To read, print or import into Confluence. It has the first 60 rows of each table (`WORD_ROWS`) and at most 8 columns, and says what was left out. Word fills in the list of contents after **Update Field**. |
 | **JSON** | Everything, with the raw text, the calculated value, the symbols, the links and the line in the source. |
 
@@ -59,6 +58,31 @@ place in the code before you trust the table: each table and row has a link to i
 
 **Compare variants** shows tables with another number of rows, and settings with another value. It does
 not compare the rows themselves.
+
+## Objects: linked across the files
+
+No file has everything about, for example, a diagnostic event. Its settings are in packed bits in
+`Dem_Cfg_Events_DataStructures.c`, its number in `Dem_Cfg_EventId.h`, its debouncing in `Dem_Cfg_Deb.h`, its
+DTC in `Dem_Cfg_DtcId.h`, the functions that it blocks in `FiM_Cfg.c`, and more is in the reports `Dem_DDL.csv`
+and `Dem_Debounce.csv`. Under **Objects**, each event is one row with all of this. Open it to see:
+
+- **its attributes**, in groups by file, each with the line in the source and the reason why it belongs to the event
+- **Used by**: the places in other tables that mean this object, for example the bus-off event of a CAN network
+- **The name in all files**: each line that has the name, in all its spellings, also in code and comments
+
+| Objects | Put together from |
+|---|---|
+| Diagnostic events | Dem (parameters, debouncing, enable conditions, DTC), FiM, CSV reports |
+| DTCs | Dem: code, kind, severity, and all events of the DTC |
+| Functions with inhibition | FiM: all events that block the function |
+| NVRAM blocks | NvM, Fee and the persistent IDs |
+| Received and sent CAN messages | CanIf, PduR, Com with the signals |
+| Signals | Com, with the CAN message that carries the signal |
+
+What belongs together is found by its number (the row of an array is the ID of the event), by a value that
+points to it, by the name of a define, or by the name in a comment or a report. A table that the tool does not
+know is added too if at least 60 % of its named rows are such objects, and it is from the same modules.
+A row in any other table shows under **Part of** which object it is about.
 
 ## Limits
 
@@ -97,7 +121,9 @@ Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` 
 |---|---|
 | `parsing/` | The reader. `__init__.py` says how a file becomes a table |
 | `parsing/modules.py` | The modules and what they are for |
-| `parsing/checks.py`, `views.py` | The checks, and the tables across modules |
+| `parsing/objects.py` | Objects: what all files say about one event, one CAN message and so on |
+| `parsing/checks.py` | The checks |
+| `related.py` | What uses an object, and its name in all files |
 | `export/` | Excel, Word and JSON |
 | `intake.py`, `github.py` | Uploads and downloads, with their limits |
 | `projects.py`, `main.py` | Projects and the API |

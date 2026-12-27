@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, SecretStr
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app import github, projects
+from app import github, projects, related
 from app.config import get_settings
 from app.errors import ToolError
 from app.export import Selection, excel, json_file, word
@@ -193,6 +193,25 @@ def get_table(
     if sort is not None:
         rows.sort(key=lambda row: _order(row, sort), reverse=down)
     return {"total": len(rows), "rows": rows[offset : offset + limit]}
+
+
+def _row_there(result: Result, id: str, row: int) -> None:
+    if id not in result.numbers or row >= len(result.rows(id)):
+        raise ToolError("This row is not in the variant.", 404)
+
+
+@router.get(_VARIANT + "/related")
+def get_related(result: Found, id: str, row: Annotated[int, Query(ge=0)]) -> dict:
+    _row_there(result, id, row)
+    return related.related(result, id, row)
+
+
+@router.get(_VARIANT + "/places")
+def get_places(
+    project_id: str, result: Found, id: str, row: Annotated[int, Query(ge=0)]
+) -> dict:  # fmt: skip
+    _row_there(result, id, row)
+    return related.places(result, projects.folder(project_id) / "source", id, row)
 
 
 def _has(row: dict, words: list[str]) -> bool:

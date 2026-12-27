@@ -45,6 +45,8 @@ class Row:
     kind: str = ""  # "dummy": not used, "last": only ends the table
     array: str = ""  # if the table has several arrays
     said: int | None = None  # the index in the comment
+    # Of an object: for each group of columns, where it is from: [table, row, file, line]
+    origins: list[list | None] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -52,6 +54,17 @@ class Column:
     name: str
     source: str  # where the name is from: struct, comment, header, bits, position
     note: str = ""
+    group: int | None = None  # in Table.groups
+
+
+@dataclass(slots=True)
+class Group:
+    """Columns of an object that come from the same place, see objects.py."""
+
+    title: str  # the file
+    symbol: str = ""  # the array or the define in it
+    how: str = ""  # why it belongs to the object
+    own: bool = False  # it is about this object alone, and not about another that it uses
 
 
 @dataclass(slots=True)
@@ -69,6 +82,7 @@ class Table:
     title: str = ""
     problems: list[str] = field(default_factory=list)
     arrays: dict[str, int] = field(default_factory=dict)  # first row of each array
+    groups: list[Group] = field(default_factory=list)
 
     def column(self, *patterns: str) -> int | None:
         """The first column whose name has one of these, the first pattern first."""
