@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type DragEvent, type FormEvent, useRef, useState } from 'react'
 import { call, type Project, send } from './api'
+import { canKeep, filesOf, forget, pickFolder, remember } from './local'
 import { ARCHIVES, batches, choose, fromDrop, fromInput, nameOf, type Picked } from './files'
 import { go, href } from './route'
 import { Dialog, ErrorText, number, plural } from './ui'
@@ -30,7 +31,7 @@ function Upload() {
   const [error, setError] = useState<unknown>(null)
   const cancel = useRef<AbortController | null>(null)
 
-  const upload = async (picked: Picked[] | Promise<Picked[]>) => {
+  const upload = async (picked: Picked[] | Promise<Picked[]>, folder?: Promise<FileSystemDirectoryHandle | null>) => {
     setError(null)
     let project: Project | undefined
     try {
@@ -51,6 +52,8 @@ function Upload() {
         done += batch.reduce((sum, { file }) => sum + file.size, 0)
       }
       await call(`/projects/${project.id}/start`, 'POST')
+      const kept = await folder?.catch(() => null)
+      if (kept) await remember(project.id, kept)
       go(href(project.id))
     } catch (problem) {
       if (project) call(`/projects/${project.id}`, 'DELETE').catch(() => {}) // half an upload is of no use
@@ -62,7 +65,11 @@ function Upload() {
   const drop = (event: DragEvent) => {
     event.preventDefault()
     setOver(false)
-    if (!sent) void upload(fromDrop(event.dataTransfer.items))
+    if (sent) return
+    // Both at once: after the first wait, the list is empty
+    const { items } = event.dataTransfer
+    const handle = items.length === 1 ? items[0]!.getAsFileSystemHandle?.() : undefined
+    void upload(fromDrop(items), handle?.then((h) => (h?.kind === 'directory' ? (h as FileSystemDirectoryHandle) : null)))
   }
 
   return (
@@ -81,7 +88,7 @@ function Upload() {
             <Choose label="Choose a folder" folder onChosen={upload} />
             <Choose label="Choose an archive" onChosen={upload} />
           </div>
-          <p className="muted small">ZIP, TAR, TGZ. Only files that are needed leave this PC when you choose a folder.</p>
+          <p className="muted small">ZIP, TAR, TGZ. Only files that are needed leave this PC when you choose a folder. When they change, <strong>Refresh</strong> in the project loads them again.</p>
         </>
       )}
       <ErrorText error={error} />
@@ -89,11 +96,18 @@ function Upload() {
   )
 }
 
-function Choose({ label, folder, onChosen }: { label: string; folder?: boolean; onChosen: (files: Picked[]) => void }) {
+function Choose({ label, folder, onChosen }: { label: string; folder?: boolean; onChosen: (files: Picked[] | Promise<Picked[]>, folder?: Promise<FileSystemDirectoryHandle>) => void }) {
   const input = useRef<HTMLInputElement>(null)
+  const open = async () => {
+    if (!folder || !canKeep()) { input.current?.click(); return }
+    try {
+      const chosen = await pickFolder()
+      if (chosen) onChosen(filesOf(chosen), Promise.resolve(chosen))
+    } catch { input.current?.click() } // the browser has the picker but does not allow it here
+  }
   return (
     <>
-      <button className={folder ? 'primary' : ''} onClick={() => input.current?.click()}>{label}</button>
+      <button className={folder ? 'primary' : ''} onClick={() => void open()}>{label}</button>
       <input ref={input} type="file" hidden aria-label={label} multiple={!folder} accept={folder ? undefined : [...ARCHIVES, '.gz', '.xz', '.bz2'].join()}
         {...(folder ? { webkitdirectory: '' } : {})}
         onChange={(e) => { onChosen(fromInput(e.target.files ?? [])); e.target.value = '' }} />
@@ -147,10 +161,10 @@ function Projects() {
   const [deleting, setDeleting] = useState<Project | null>(null)
   const [picked, setPicked] = useState<string[]>([])
   const pick = (id: string) => setPicked((now) => (now.includes(id) ? now.filter((i) => i !== id) : [...now, id].slice(-2)))
-  const pair = (projects.data ?? []).filter((p) => picked.includes(p.id)).sort((a, b) => a.created.localeCompare(b.created))
+  const pair = (projects.data ?? []).filter((p) => picked.includes(p.id)).sort((a, b) => loaded(a).localeCompare(loaded(b)))
   const remove = useMutation({
     mutationFn: (id: string) => call(`/projects/${id}`, 'DELETE'),
-    onSuccess: () => { setDeleting(null); void client.invalidateQueries({ queryKey: ['projects'] }) },
+    onSuccess: (_, id) => { setDeleting(null); void forget(id); void client.invalidateQueries({ queryKey: ['projects'] }) },
   })
   return (
     <section className="projects">
@@ -169,7 +183,7 @@ function Projects() {
                 <td><a href={href(p.id)}>{p.name}</a></td>
                 <td className="muted">{from(p)}</td>
                 <td>{p.variants.map((v) => v.name).join(', ')}</td>
-                <td className="muted">{new Date(p.created).toLocaleString()}</td>
+                <td className="muted">{new Date(loaded(p)).toLocaleString()}</td>
                 <td className={p.status === 'failed' ? 'error-text' : ''}>{WORDS[p.status]}</td>
                 <td className="right"><button className="quiet" onClick={() => setDeleting(p)}>Delete</button></td>
               </tr>
@@ -188,6 +202,7 @@ function Projects() {
   )
 }
 
+const loaded = (p: Project) => p.refreshed ?? p.created
 const ready = (p: Project) => p.variants.filter((v) => v.status === 'ready')
 
 /** From the older one to the newer one, in a variant that both have. */

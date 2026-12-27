@@ -29,6 +29,10 @@ class Selection:
     def variant(self) -> str:
         return self.result.index["variant"]["name"]
 
+    @property
+    def loaded(self) -> str:
+        return self.project.get("refreshed") or self.project["created"]
+
     def facts(self) -> list[tuple[str, str]]:
         """What the documents were made from."""
         source, summary = self.project["source"], self.result.index["summary"]
@@ -39,7 +43,7 @@ class Selection:
         checks = summary["checks"]
         facts += [
             ("Folder", self.result.index["variant"]["folder"]),
-            ("Loaded", self.project["created"].replace("T", " ").replace("+00:00", " UTC")),
+            ("Loaded", self.loaded.replace("T", " ").replace("+00:00", " UTC")),
             ("Files read", str(summary["files"])),
             ("Checks", f"{checks['ok']} passed, {checks['failed']} failed, "
                        f"{checks['skipped']} not possible"),

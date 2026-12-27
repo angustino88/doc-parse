@@ -7,11 +7,14 @@ What is left on both sides can be one object with another name. It counts as ren
 a number that nothing else has, such as its DTC code, or if both its name and its values are close.
 """
 
+import hashlib
 import re
 from collections import Counter
 from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
+
+import orjson
 
 from app.output import Result
 from app.parsing.objects import spelling
@@ -121,7 +124,15 @@ def _differences(
         else:
             found["gone"].append(_entry("gone", a.label(place), place, None, []))
     found["new"] = [_entry("new", b.label(place), None, place, []) for place in new.values()]
-    return [entry for state in STATES for entry in found[state]], list(missing.values())
+    entries = [entry for state in STATES for entry in found[state]]
+    for entry in entries:
+        entry["print"] = _print(a.values(entry["a"]), b.values(entry["b"]))
+    return entries, list(missing.values())
+
+
+def _print(*sides: list | None) -> str:
+    """Another one as soon as any value of the object changes, also one that both sides share."""
+    return hashlib.sha256(orjson.dumps(sides, default=str)).hexdigest()[:16]
 
 
 type _Key = tuple[str, str, int]  # of an object: name, direction, and which one of these
@@ -242,6 +253,12 @@ class _Side:
     def label(self, place: int) -> str:
         row = self.rows[place]
         return row["n"] or f"No. {row['i']}"
+
+    def values(self, place: int | None) -> list | None:
+        if place is None:
+            return None
+        cells = self.rows[place]["c"]
+        return [self.rows[place]["n"], [(c["r"], c.get("v")) if c else None for c in cells]]
 
     def identities(self, columns: tuple[str, ...]) -> dict[int, tuple | None]:
         """For each object the values that it keeps with another name, if it has them."""

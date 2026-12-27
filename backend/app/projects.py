@@ -3,6 +3,7 @@
     <data>/<id>/project.json    name, source, state and variants
     <data>/<id>/incoming/       archives that are not unpacked yet
     <data>/<id>/source/         the useful files
+    <data>/<id>/update/         new versions of them that are not complete yet, see refresh.py
     <data>/<id>/results/<v>/    what was read, see output.py
 
 Only one side writes project.json at a time: the API until the work starts, then the work.
@@ -140,10 +141,10 @@ class Work:
             raise ToolError("This project is being read just now.", 409)
         project |= {"status": "working", "step": "Waiting", "progress": 0.0, "error": ""}
         write(path, project)
-        self._submit(project_id, variants, token)
+        self.submit(project_id, variants, token)
         return project
 
-    def _submit(self, project_id: str, variants: list[str] | None, token: str = "") -> None:
+    def submit(self, project_id: str, variants: list[str] | None, token: str = "") -> None:
         try:
             future = self.pool.submit(run, project_id, variants, token)
         except RuntimeError:  # a process was killed, for example without memory
@@ -165,7 +166,7 @@ class Work:
                     variant["status"] = "waiting"
                 write(root() / project["id"], project)
             if project["status"] == "working":
-                self._submit(project["id"], None)
+                self.submit(project["id"], None)
 
     def stop(self) -> None:
         self.pool.shutdown(wait=False, cancel_futures=True)
@@ -224,20 +225,20 @@ def _work(path: Path, project: dict, wanted: list[str] | None, token: str, say) 
     if not project["variants"]:
         _collect(path, project, token, say)
         say(0.15, "Looking for configurations")
-        paths = _paths(source)
+        paths = files_in(source)
         project["files"] = len(paths)
         found = variants_in(paths, project["source"].get("folder", ""))
         project["variants"] = [v.as_dict() | {"status": "waiting", "error": ""} for v in found]
         # The variants for single boards are mostly the same again, so they are read when asked for
         wanted = [v.id for v in found if not v.overlay][:MOST_AT_ONCE]
     else:
-        paths = _paths(source)
+        paths = files_in(source)
         if wanted is None:  # the server was started again meanwhile
             wanted = [
                 v["id"] for v in project["variants"]
                 if v["status"] != "ready" and not v["overlay"]
             ][:MOST_AT_ONCE]  # fmt: skip
-    variants = [_variant(v) for v in project["variants"]]
+    variants = [variant_of(v) for v in project["variants"]]
     for index, name in enumerate(wanted):
         entry = next((v for v in project["variants"] if v["id"] == name), None)
         if entry is None:
@@ -250,7 +251,7 @@ def _work(path: Path, project: dict, wanted: list[str] | None, token: str, say) 
         temporary, final = path / "results" / f"{name}.tmp", path / "results" / name
         clear(temporary)
         try:
-            result = Reader(source, paths, _variant(entry), variants, progress).read()
+            result = Reader(source, paths, variant_of(entry), variants, progress).read()
             progress(0.95, "Writing the tables")
             entry["summary"] = save(result, source, temporary)
         except _Gone, OSError:
@@ -276,7 +277,7 @@ def variants_in(paths: list[str], below: str = "") -> list[Variant]:
     )
 
 
-def _variant(entry: dict) -> Variant:
+def variant_of(entry: dict) -> Variant:
     return Variant(**{k: entry[k] for k in Variant.__dataclass_fields__})
 
 
@@ -324,7 +325,7 @@ def _collect(path: Path, project: dict, token: str, say) -> None:
     project["files"], project["size"] = store.files, store.size
 
 
-def _paths(source: Path) -> list[str]:
+def files_in(source: Path) -> list[str]:
     return sorted(
         str(p.relative_to(source)) for p in source.rglob("*") if p.is_file() and not p.is_symlink()
     )

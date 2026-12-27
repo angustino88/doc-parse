@@ -175,7 +175,7 @@ function Changes({ kind, state, sides }: { kind: Kind; state: string; sides: Sid
   )
 }
 
-const mark = (id: string, r: Changed) => `${id} ${r.a} ${r.b}`
+const mark = (id: string, r: Changed) => `${id} ${r.a} ${r.b} ${r.print}`
 const pairHref = ({ route, query }: Sides, id: string, a: number, b: number) =>
   href(route.project, route.variant, 'pair', { id, row: a, in: query.other, with: query.b, to: b })
 

@@ -7,7 +7,7 @@ export interface Picked {
 
 export const ARCHIVES = ['.zip', '.tar', '.tar.gz', '.tgz', '.tar.xz', '.tar.bz2']
 const EXTENSIONS = ['.c', '.h', '.csv', '.txt', '.arxml']
-const SKIPPED = new Set(['.git', '.svn', '.github', 'node_modules', '__pycache__', '__macosx'])
+export const SKIPPED = new Set(['.git', '.svn', '.github', 'node_modules', '__pycache__', '__macosx'])
 
 export const isArchive = (path: string) => ARCHIVES.some((end) => path.toLowerCase().endsWith(end))
 

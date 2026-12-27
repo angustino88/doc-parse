@@ -33,6 +33,17 @@ proxy, `HTTPS_PROXY` and `COMPANY_CA_FILE` are for loading from GitHub.
 - **A repository on GitHub**: its address, and a branch, tag or commit if it is not the default branch.
   A private one needs a token that can read its contents. For GitHub Enterprise, add the server to `GITHUB_HOSTS`.
 
+**When the files on your PC change**, click **Refresh** at the top of the project. Nothing has to be deleted or
+uploaded again: only the files that are different are sent, and only the variants that use them are read again.
+Links to the project stay the same.
+
+- Chrome and Edge remember the folder, on `localhost` or with HTTPS. Choose or drop it once. As long as the
+  browser allows it, reloading the page (F5) is enough. After a restart of the browser, it can ask again.
+- Other browsers cannot remember it, so **Refresh** asks for the folder each time. The same is true for a project
+  from an archive, or from before this version, the first time.
+- A refresh replaces the files. To compare with the version before, upload it as a project of its own first.
+- A file or object that was ticked off as reviewed loses its mark when it changed.
+
 Every folder inside a folder `gen` is one variant:
 
 ```
@@ -197,6 +208,7 @@ Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` 
 | `cli.py` | The command line |
 | `intake.py`, `github.py` | Uploads and downloads, with their limits |
 | `projects.py`, `main.py` | Projects and the API |
+| `refresh.py` | New versions of the files of a project |
 | `sample.py` | The invented example, which the tests use too |
 
 This repository has only invented data. Do not commit real configuration, also not for a test: add the

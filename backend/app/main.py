@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, SecretStr
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app import browse, compare, diff, github, projects, related
+from app import browse, compare, diff, github, projects, refresh, related
 from app.config import get_settings
 from app.errors import ToolError
 from app.export import Selection, changes, excel, json_file, word
@@ -81,6 +81,10 @@ class NewFromGitHub(BaseModel):
     token: SecretStr = SecretStr("")
 
 
+class Refreshed(BaseModel):
+    paths: list[str] = Field(max_length=100_000)  # of all files that the folder has now
+
+
 class Read(BaseModel):
     variants: list[str] = Field(max_length=100)
 
@@ -146,6 +150,29 @@ def start(project_id: str, request: Request) -> dict:
     return request.app.state.work.start(project_id)
 
 
+@router.get("/projects/{project_id}/source")
+def get_source_files(project_id: str) -> list[dict]:
+    return refresh.list_files(project_id)
+
+
+@router.post("/projects/{project_id}/update")
+def begin_update(project_id: str) -> dict:
+    return refresh.begin(project_id)
+
+
+@router.post("/projects/{project_id}/update/{update}/files", status_code=204)
+def add_update_files(project_id: str, update: str, files: list[UploadFile]) -> None:
+    refresh.receive(project_id, update, [(f.filename or "", f.file) for f in files])
+
+
+@router.post("/projects/{project_id}/update/{update}/apply")
+def apply_update(project_id: str, update: str, body: Refreshed, request: Request) -> dict:
+    project, changed, wanted = refresh.apply(project_id, update, body.paths)
+    if wanted:
+        request.app.state.work.submit(project_id, wanted)
+    return {"project": project, "changed": changed}
+
+
 @router.post("/projects/{project_id}/read")
 def read_variants(project_id: str, body: Read, request: Request) -> dict:
     known = {v["id"] for v in projects.load(project_id)["variants"]}
@@ -161,7 +188,8 @@ def result_of(project_id: str, variant: str) -> Result:
     folder = projects.folder(project_id)
     entry = next((v for v in projects.load(project_id)["variants"] if v["id"] == variant), None)
     path = folder / "results" / variant if entry else None
-    if path is None or not (path / "index.json").is_file():
+    # While a variant is read again, its last result does not fit to the source any more
+    if path is None or entry["status"] != "ready" or not (path / "index.json").is_file():
         raise ToolError("This variant was not read yet.", 404)
     if entry.get("format") != FORMAT:  # it can have values that this version does not use
         raise ToolError(

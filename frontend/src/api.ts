@@ -7,7 +7,7 @@ export interface Variant {
   status: 'waiting' | 'working' | 'ready' | 'failed'; error: string; summary?: Summary
 }
 export interface Project {
-  id: string; name: string; created: string
+  id: string; name: string; created: string; refreshed?: string
   source: { kind: 'upload' | 'github' | 'example'; label?: string; address?: string; ref?: string; commit?: string; folder?: string }
   status: 'uploading' | 'working' | 'ready' | 'failed'; step: string; progress: number; error: string
   files: number; variants: Variant[]
@@ -43,8 +43,8 @@ export interface Found {
 export type Change = 'changed' | 'renamed' | 'new' | 'gone'
 /** How many objects of one kind differ. Missing: places that only one side has, so they are not compared */
 export type Kind = { id: string; title: string; same: number; missing: { symbol: string; only: 'a' | 'b' }[] } & Record<Change, number>
-/** One object that differs, with its row on both sides. If it was renamed: its new name, and why it is the same one */
-export interface Changed { state: Change; name: string; to?: string; why?: string; a: number | null; b: number | null; changes: { symbol: string; name: string; a: string | null; b: string | null }[] }
+/** One object that differs, with its row on both sides. The print is another one as soon as anything of it changes. If it was renamed: its new name, and why it is the same one */
+export interface Changed { state: Change; name: string; print: string; to?: string; why?: string; a: number | null; b: number | null; changes: { symbol: string; name: string; a: string | null; b: string | null }[] }
 export interface Difference {
   objects: Kind[]
   tables: { id: string; a: number | null; b: number | null }[]
@@ -56,7 +56,7 @@ export interface FileEntry { path: string; module: string; bytes: number }
 export interface Window { file: string; first: number; total: number; lines: string[]; about: Record<number, Thing[]> }
 export interface Size { added: number; removed: number }
 /** A report can be older than the code. Size of the change: of everything, and of the code without comments and spaces */
-export interface ChangedFile { id: string; name: string; a: string | null; b: string | null; state: Change; report: boolean; all: Size; code: Size }
+export interface ChangedFile { id: string; name: string; a: string | null; b: string | null; state: Change; print: string; report: boolean; all: Size; code: Size }
 export interface ChangedFiles { files: ChangedFile[]; same: number }
 /** sign, line before, line after, text */
 export type DiffLine = [' ' | '+' | '-', number | null, number | null, string]

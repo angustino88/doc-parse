@@ -32,7 +32,7 @@ def write(selection: Selection, target: Path) -> None:
     with target.open("wb") as out:
         meta = {
             "format": 1, "project": selection.project["name"], "variant": selection.variant,
-            "loaded": selection.project["created"], "source": selection.project["source"],
+            "loaded": selection.loaded, "source": selection.project["source"],
             "source_files": index["source_files"], "versions": banners,
         }  # fmt: skip
         out.write(b'{"meta":' + orjson.dumps(meta) + b',"modules":{')
