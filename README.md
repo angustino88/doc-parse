@@ -1,7 +1,13 @@
 # Doc Parse
 
-A web tool that reads the generated configuration of an AUTOSAR basic software (C files, headers, CSV
-and ARXML) and makes documents from it: Excel, Word and JSON, and tables to look at in the browser.
+A web tool to review the generated configuration of an AUTOSAR basic software (C files, headers, CSV and
+ARXML), and to make documents from it: Excel, Word and JSON.
+
+| To | Use |
+|---|---|
+| Review a change | **Changes**: two uploads or two variants, by object, by line of code, and by setting |
+| Review the source | **Source code**: all files, a search in all of them, and a way from a line to its event, DTC or signal |
+| Check an attribute | **Ctrl+K** anywhere: a name, a define, or a number such as a DTC code or an event ID |
 
 The generated code has its values in long lists without names, in macros, in packed bits and in
 comments. The tool puts the names back, calculates the values, and links the files with each other: all
@@ -61,12 +67,20 @@ its count says, and whether NvM and Fee agree about each block. One that failed 
 the configuration, a mix of versions, or a form of code that the tool does not know yet. Look at the
 place in the code before you trust the table: each table and row has a link to it.
 
-**Compare** puts a variant next to another one, of the same upload or of another upload. For events, DTCs,
+**Changes** puts a variant next to another one, of the same upload or of another upload. For events, DTCs,
 CAN messages, signals, functions and NVRAM blocks it shows which are new, gone or changed, and each value
 that is different. Objects are found again by their name, so one that was renamed is shown as gone and new.
 A number that only moved, because another object came before it, is no change. What only one of the two has,
 such as a report that was not uploaded, is not compared, and the page says so. It also shows tables with
 another number of rows, and settings with another value.
+
+Its tab **Source code** has the changed files line by line. Each changed line says which event, DTC or signal it
+is about. The date that a generator writes into each file would hide what matters, so changes in comments and
+spaces are left out at first, and the page says how many files have only such changes. But a comment can have the
+name of a row: untick **Ignore comments and spaces** to see them all. Files and objects can be ticked off as
+reviewed. These marks are only in your browser, other people do not see them.
+
+On the first page, tick two projects to compare them.
 
 ## Objects: linked across the files
 
@@ -136,7 +150,8 @@ Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` 
 | `parsing/objects.py` | Objects: what all files say about one event, one CAN message and so on |
 | `parsing/checks.py` | The checks |
 | `related.py` | What uses an object, and its name in all files |
-| `compare.py` | What is different in two variants or two uploads |
+| `compare.py`, `diff.py` | What is different in two variants or two uploads: in the objects, and in the lines of the files |
+| `browse.py` | The source files, the search in them, and what a line is about |
 | `export/` | Excel, Word and JSON |
 | `intake.py`, `github.py` | Uploads and downloads, with their limits |
 | `projects.py`, `main.py` | Projects and the API |

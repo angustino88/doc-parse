@@ -72,7 +72,7 @@ export function ObjectView({ path, route, data, table, position, show }: Props) 
 }
 
 /** The few values that people open the page for. */
-function Top({ facts, route }: { facts: Fact[]; route: Route }) {
+export function Top({ facts, route }: { facts: Fact[]; route: Route }) {
   return (
     <dl className="top-facts">
       {facts.map(({ label, values }) => {
@@ -90,7 +90,7 @@ function Top({ facts, route }: { facts: Fact[]; route: Route }) {
   )
 }
 
-function Topics({ topics, route, data, show }: { topics: Topic[]; route: Route; data: Index; show: Show }) {
+export function Topics({ topics, route, data, show }: { topics: Topic[]; route: Route; data: Index; show: Show }) {
   return topics.map(({ title, facts }) => (
     <section key={title} className="topic" aria-label={title}>
       <h2>{title}</h2>

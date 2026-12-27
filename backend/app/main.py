@@ -12,12 +12,11 @@ from pydantic import BaseModel, Field, SecretStr
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app import compare, github, projects, related
+from app import browse, compare, diff, github, projects, related
 from app.config import get_settings
 from app.errors import ToolError
 from app.export import Selection, excel, json_file, word
 from app.output import Result
-from app.parsing.source import SourceFile
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -270,11 +269,21 @@ def search(result: Found, q: Annotated[str, Query(min_length=2, max_length=200)]
         return all(word in text for word in words)
 
     tables = result.index["tables"]
+    whole = q.strip().lower()
+
+    def order(row: dict) -> tuple:
+        """Objects first, and those whose name begins like the text."""
+        name = row["name"].lower()
+        return tables[result.numbers[row["table"]]]["module"] != "Overview", (
+            0 if name == whole else 1 if name.startswith(whole) else 2
+        )
+
     rows = [
         {"table": tables[number]["id"], "row": position, "name": name}
         for number, position, name in result.names
         if fits(name)
     ]
+    rows = [*_with_number(result, whole), *sorted(rows, key=order)]
     macros = [m for m in result.macros if fits(m["name"])]
     return {
         "tables": [t["id"] for t in tables if fits(t["symbol"])][:20],
@@ -285,18 +294,52 @@ def search(result: Found, q: Annotated[str, Query(min_length=2, max_length=200)]
     }
 
 
+def _with_number(result: Result, text: str) -> list[dict]:
+    """Objects with this number in their summary, such as the code of a DTC or a CAN ID."""
+    try:
+        wanted = int(text, 0)
+    except ValueError:
+        return []
+    found = []
+    for table in result.index["tables"]:
+        columns = [i for i, c in enumerate(table["columns"]) if table["groups"] and c["group"] == 0]
+        for position, row in enumerate(result.rows(table["id"]) if columns else ()):
+            for i in columns:
+                cell = row["c"][i]
+                # "Number of events: 3" is not what somebody looks for
+                if cell and cell.get("v") == wanted and cell["t"] == "int" and _names(table, i):
+                    found.append({
+                        "table": table["id"], "row": position, "name": row["n"],
+                        "why": f"{table['columns'][i]['name']} {cell['r']}",
+                    })  # fmt: skip
+                    break
+    return found
+
+
+def _names(table: dict, column: int) -> bool:
+    return bool(re.search(r"\bID$|code$", table["columns"][column]["name"]))
+
+
+@router.get(_VARIANT + "/files")
+def get_files(result: Found) -> list[dict]:
+    return browse.files(result)
+
+
 @router.get(_VARIANT + "/source")
 def source_lines(
-    project_id: str, result: Found, file: str, line: Annotated[int, Query(ge=1)]
+    result: Found, file: str, line: Annotated[int, Query(ge=1)] = 1,
+    count: Annotated[int, Query(ge=0, le=2000)] = 0,
 ) -> dict:  # fmt: skip
-    """Some lines around a place, to compare what was read with what is there."""
-    root = projects.folder(project_id) / "source"
-    path = (root / file).resolve()
-    if not path.is_relative_to(root.resolve()) or not path.is_file():
-        raise ToolError("This file is not in the project.", 404)
-    first = max(1, line - 12)
-    lines = SourceFile(root, file).text.split("\n")[first - 1 : line + 40]
-    return {"file": file, "first": first, "lines": [text[:1000] for text in lines]}
+    """So many lines from this one on, or without a count some lines around it."""
+    first, length = (line, count) if count else (max(1, line - 12), 53)
+    return browse.window(result, file, first, length)
+
+
+@router.get(_VARIANT + "/find")
+def find_text(
+    result: Found, q: Annotated[str, Query(min_length=2, max_length=200)], file: str = ""
+) -> dict:  # fmt: skip
+    return browse.find(result, q, file)
 
 
 def pair(project_id: str, a: str, b: str, other: str = "") -> tuple[Result, Result]:
@@ -326,6 +369,19 @@ def get_differences(
         if state in ("", entry["state"]) and all(w in _searched(entry) for w in words)
     ]  # fmt: skip
     return {"total": len(found), "rows": found[offset : offset + limit]}
+
+
+@router.get("/projects/{project_id}/compare/files")
+def get_changed_files(results: Pair) -> dict:
+    return diff.files(*results)
+
+
+@router.get("/projects/{project_id}/compare/file")
+def get_changed_file(
+    results: Pair, id: str, code: bool = False,  # only the code, without comments and spaces
+    context: Annotated[int, Query(ge=0, le=1_000_000)] = 3, start: Offset = 0,
+) -> dict:  # fmt: skip
+    return diff.file(*results, id, code, context, start)
 
 
 def _searched(entry: dict) -> str:

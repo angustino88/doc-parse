@@ -123,6 +123,11 @@ class Result:
         return read_json(self.folder / "tables" / f"{self.numbers[table_id]}.json")
 
     @property
+    def source(self) -> Path:
+        """The folder with the source files of the project."""
+        return self.folder.parent.parent / "source"
+
+    @property
     def macros(self) -> list[dict]:
         return _cached(self.folder / "macros.json")
 

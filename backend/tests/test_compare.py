@@ -1,25 +1,8 @@
 import re
 
-import pytest
-
 from app.sample import sample_files
 
 DEM = "Dem_Cfg_Events_DataStructures.c"
-
-
-@pytest.fixture
-def upload(client, wait):
-    """Reads files as a new project, and returns its ID."""
-
-    def make(files: dict[str, bytes]) -> str:
-        project = client.post("/api/v1/projects", json={"name": "Test"}).json()["id"]
-        sent = [("files", (name, data)) for name, data in files.items()]
-        client.post(f"/api/v1/projects/{project}/files", files=sent)
-        client.post(f"/api/v1/projects/{project}/start")
-        assert wait(project)["status"] == "ready"
-        return project
-
-    return make
 
 
 def changed(files, end, change):

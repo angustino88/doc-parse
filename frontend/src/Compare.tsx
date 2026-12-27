@@ -2,73 +2,106 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Fragment, useState } from 'react'
 import { type Change, type Changed, call, type Difference, type Kind, type Page, type Project, search, type Variant } from './api'
 import { ChooseOther, useOther } from './Other'
+import { Files, useFiles } from './Files'
+import { useReviewed } from './reviewed'
 import { go, href, type Route, tableHref } from './route'
 import { labelIn } from './topics'
-import { Breakable, ErrorText, number, plural, SearchField } from './ui'
+import { Breakable, ErrorText, number, plural, SearchField, STATES } from './ui'
 
 const STEP = 100
 const FEW = 6
-const STATES: Record<Change, string> = { changed: 'Changed', new: 'New', gone: 'Gone' }
 
 /** This variant against another one, of this upload or of another one. */
 export function Compare({ project, variant, route }: { project: Project; variant: Variant; route: Route }) {
   const other = useOther(route, project, variant, false)
-  const [words, setWords] = useState('')
-  const [all, setAll] = useState(false)
   const query = { a: variant.id, b: other.variant?.id, other: other.project?.id }
+  const sides: Sides = {
+    project: project.id, query, route, key: [project.id, variant.id, other.project?.id, other.variant?.id].join(' '),
+    other: { ...route, project: other.project?.id, variant: other.variant?.id },
+    names: other.project?.id === project.id ? [variant.name, other.variant?.name ?? ''] : [`${project.name}, ${variant.name}`, `${other.project?.name}, ${other.variant?.name}`],
+  }
   const result = useQuery({
     queryKey: ['compare', project.id, query],
     queryFn: () => call<Difference>(`/projects/${project.id}/compare${search(query)}`),
     enabled: !!other.variant,
     staleTime: Infinity,
   })
+  const files = useFiles(sides)
   if (!other.loaded) return <ErrorText error={other.error} />
-  if (!other.variant) return <div className="page"><h1>Compare</h1><p className="muted">This needs a second variant that was read. Upload other files on the first page, or choose another variant of this upload at the top.</p></div>
-  const sides: Sides = { project: project.id, query, route, other: { ...route, project: other.project!.id, variant: other.variant.id } }
-  const fits = (text: string) => words.toLowerCase().split(/\s+/).every((word) => text.toLowerCase().includes(word))
-  const tables = result.data?.tables.filter((t) => (all || t.a !== t.b) && fits(t.id)) ?? []
-  const macros = result.data?.macros.filter((m) => fits(m.name)) ?? []
-  const size = (value: number | null) => (value === null ? <span className="muted">not there</span> : number(value))
-  const [here, there] = other.project!.id === project.id ? [variant.name, other.variant.name] : [`${project.name}, ${variant.name}`, `${other.project!.name}, ${other.variant.name}`]
+  if (!other.variant) return <div className="page"><h1>Changes</h1><p className="muted">This needs a second variant that was read. Upload other files on the first page, or choose another variant of this upload at the top.</p></div>
+  const tab = route.query.get('tab') ?? 'objects'
+  const to = (name: string) => href(project.id, variant.id, 'compare', { in: other.project!.id, with: other.variant!.id, tab: name })
+  const sum = (count: (k: Kind) => number) => result.data?.objects.reduce((all, k) => all + count(k), 0)
+  const tabs: [string, string, number | undefined][] = [
+    ['objects', 'Objects', sum((k) => k.changed + k.new + k.gone)],
+    ['files', 'Source code', files.data?.files.filter((f) => f.state !== 'changed' || f.code.added + f.code.removed > 0).length],
+    ['settings', 'Settings', result.data?.macros_total],
+    ['tables', 'Table sizes', result.data?.tables.filter((t) => t.a !== t.b).length],
+  ]
   return (
-    <div className="page">
-      <h1>Compare</h1>
+    <div className="page wide">
       <div className="tools">
-        <span><strong>{project.name}, {variant.name}</strong> with</span>
-        <ChooseOther other={other} own={project} onChange={(p, v) => go(href(project.id, variant.id, 'compare', { in: p, with: v, id: route.query.get('id') ?? undefined }), true)} />
-        <a className="button" href={href(other.project!.id, other.variant.id, 'compare', { in: project.id, with: variant.id, id: route.query.get('id') ?? undefined })}>Swap</a>
+        <h1>Changes</h1>
+        <span className="spacer" />
+        <a className="button" href={href(other.project!.id, other.variant.id, 'compare', { in: project.id, with: variant.id, tab })}>Swap</a>
       </div>
+      <div className="from-to">
+        <div><span className="muted">From</span><strong className="wrap">{project.name}, {variant.name}</strong></div>
+        <span aria-hidden className="muted">→</span>
+        <div><span className="muted">To</span><ChooseOther other={other} own={project} onChange={(p, v) => go(href(project.id, variant.id, 'compare', { in: p, with: v, tab, id: route.query.get('id') ?? undefined }), true)} /></div>
+      </div>
+      <nav className="tabs" aria-label="Kinds of changes">
+        {tabs.map(([name, title, count]) => <a key={name} href={to(name)} aria-current={tab === name ? 'page' : undefined}>{title} {count !== undefined && <span className="badge">{number(count)}</span>}</a>)}
+      </nav>
       <ErrorText error={result.error} />
-      {result.isPending && <p className="muted">Comparing…</p>}
-      {result.data && (
-        <>
-          <Objects kinds={result.data.objects} sides={sides} />
-          <h2>Settings and tables</h2>
-          <div className="tools">
-            <SearchField value={words} onChange={setWords} label="Filter by name" />
-            <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />Tables with the same size too</label>
-          </div>
-          <h3>Rows in the tables</h3>
-          {tables.length ? (
-            <table className="plain"><thead><tr><th>Table</th><th className="right">{here}</th><th className="right">{there}</th></tr></thead>
-              <tbody>{tables.map((t) => <tr key={t.id}><td>{t.id}</td><td className="right">{size(t.a)}</td><td className="right">{size(t.b)}</td></tr>)}</tbody></table>
-          ) : <p className="muted">All of these tables have the same number of rows.</p>}
-          <h3>Settings that differ</h3>
-          {macros.length ? (
-            <table className="plain"><thead><tr><th>Module</th><th>Name</th><th>{here}</th><th>{there}</th></tr></thead>
-              <tbody>{macros.slice(0, 500).map((m) => (
-                <tr key={`${m.module}.${m.name}`}><td>{m.module}</td><td className="mono">{m.name}</td>
-                  <td className="mono">{m.a ?? <span className="muted">not there</span>}</td><td className="mono">{m.b ?? <span className="muted">not there</span>}</td></tr>
-              ))}</tbody></table>
-          ) : <p className="muted">All of these settings are the same.</p>}
-          {macros.length > 500 && <p className="muted">These are the first 500 of {number(result.data.macros_total)}. Filter by name to see others.</p>}
-        </>
-      )}
+      {tab === 'files' ? <Files key={sides.key} sides={sides} /> : result.isPending ? <p className="muted">Comparing…</p> : result.data && (
+        tab === 'settings' ? <Settings data={result.data} names={sides.names} />
+          : tab === 'tables' ? <Tables data={result.data} names={sides.names} />
+          : <Objects kinds={result.data.objects} sides={sides} />)}
     </div>
   )
 }
 
-interface Sides { project: string; query: Record<string, string | undefined>; route: Route; other: Route }
+const has = (text: string, words: string) => words.toLowerCase().split(/\s+/).every((word) => text.toLowerCase().includes(word))
+
+function Settings({ data, names }: { data: Difference; names: [string, string] }) {
+  const [words, setWords] = useState('')
+  const macros = data.macros.filter((m) => has(`${m.module} ${m.name}`, words))
+  const none = <span className="muted">not there</span>
+  if (!data.macros.length) return <p className="empty">All settings are the same.</p>
+  return (
+    <>
+      <div className="tools"><SearchField value={words} onChange={setWords} label="Filter by name" /><span className="muted">{plural(macros.length, 'define')} with another value</span></div>
+      <table className="plain"><thead><tr><th>Module</th><th>Name</th>{names.map((n) => <th key={n}>{n}</th>)}</tr></thead>
+        <tbody>{macros.slice(0, 500).map((m) => (
+          <tr key={`${m.module}.${m.name}`}><td>{m.module}</td><td className="mono">{m.name}</td><td className="mono">{m.a ?? none}</td><td className="mono">{m.b ?? none}</td></tr>
+        ))}</tbody></table>
+      {macros.length > 500 && <p className="muted">These are the first 500 of {number(data.macros_total)}. Filter by name to see others.</p>}
+    </>
+  )
+}
+
+function Tables({ data, names }: { data: Difference; names: [string, string] }) {
+  const [words, setWords] = useState('')
+  const [all, setAll] = useState(false)
+  const tables = data.tables.filter((t) => (all || t.a !== t.b) && has(t.id, words))
+  const size = (value: number | null) => (value === null ? <span className="muted">not there</span> : number(value))
+  return (
+    <>
+      <div className="tools">
+        <SearchField value={words} onChange={setWords} label="Filter by name" />
+        <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />Show tables with the same size too</label>
+      </div>
+      {tables.length ? (
+        <table className="plain"><thead><tr><th>Table</th>{names.map((n) => <th key={n} className="right">Rows in {n}</th>)}</tr></thead>
+          <tbody>{tables.map((t) => <tr key={t.id}><td>{t.id}</td><td className="right">{size(t.a)}</td><td className="right">{size(t.b)}</td></tr>)}</tbody></table>
+      ) : <p className="empty">No table has another number of rows.</p>}
+    </>
+  )
+}
+
+/** Both variants, and how the page calls them. The key is for what was reviewed of this pair. */
+export interface Sides { project: string; query: Record<string, string | undefined>; route: Route; other: Route; key: string; names: [string, string] }
 
 function Objects({ kinds, sides }: { kinds: Kind[]; sides: Sides }) {
   const { route, query } = sides
@@ -79,7 +112,6 @@ function Objects({ kinds, sides }: { kinds: Kind[]; sides: Sides }) {
   const to = (id: string, only?: string) => href(route.project, route.variant, 'compare', { in: query.other, with: query.b, id, state: only })
   return (
     <>
-      <h2>Objects</h2>
       <p className="muted">Found again by their name. A number that only moved, because another object came before it, is no change.</p>
       <table className="plain counts">
         <thead><tr><th>Kind</th>{Object.values(STATES).map((text) => <th key={text} className="right">{text}</th>)}<th className="right">Same</th></tr></thead>
@@ -105,6 +137,7 @@ function Changes({ kind, state, sides }: { kind: Kind; state: string; sides: Sid
     placeholderData: keepPreviousData,
     staleTime: Infinity,
   })
+  const { done, toggle } = useReviewed(sides.key)
   const rows = found.data?.rows ?? []
   const only = (side: 'a' | 'b') => kind.missing.filter((m) => m.only === side).map((m) => m.symbol).join(', ')
   return (
@@ -112,7 +145,7 @@ function Changes({ kind, state, sides }: { kind: Kind; state: string; sides: Sid
       <div className="tools">
         <h3>{kind.title}{state && `: ${STATES[state as Change]?.toLowerCase()}`}</h3>
         <SearchField value={q} onChange={(text) => { setQ(text); setLimit(STEP) }} label="Filter by name or value" />
-        <span className="muted">{found.data && plural(found.data.total, 'object')}</span>
+        <span className="muted">{found.data && plural(found.data.total, 'object')}{rows.some((r) => done.has(mark(kind.id, r))) && `, ${number(rows.filter((r) => done.has(mark(kind.id, r))).length)} reviewed`}</span>
       </div>
       {only('a') && <p className="warned small">Not compared, because only the first one has it: {only('a')}.</p>}
       {only('b') && <p className="warned small">Not compared, because only the second one has it: {only('b')}.</p>}
@@ -120,11 +153,12 @@ function Changes({ kind, state, sides }: { kind: Kind; state: string; sides: Sid
       {found.data?.total === 0 && <p className="empty">Nothing that differs has this.</p>}
       {rows.length > 0 && (
         <table className="plain">
-          <thead><tr><th>Name</th><th>What</th><th>Differences</th></tr></thead>
+          <thead><tr><th className="tick" title="Reviewed (only in this browser)">✓</th><th>Name</th><th>State</th><th>Differences</th></tr></thead>
           <tbody>{rows.map((r) => (
-            <tr key={`${r.a} ${r.b}`}>
+            <tr key={`${r.a} ${r.b}`} className={done.has(mark(kind.id, r)) ? 'done' : undefined}>
+              <td className="tick"><input type="checkbox" checked={done.has(mark(kind.id, r))} onChange={() => toggle(mark(kind.id, r))} aria-label={`${r.name} is reviewed`} /></td>
               <td><a href={r.state === 'changed' ? pairHref(sides, kind.id, r.a!, r.b!) : r.a !== null ? tableHref(sides.route, kind.id, r.a) : tableHref(sides.other, kind.id, r.b!)}><Breakable text={r.name} /></a></td>
-              <td className={`change ${r.state}`}>{STATES[r.state]}</td>
+              <td><span className={`chip ${r.state}`}>{STATES[r.state]}</span></td>
               <td><Values id={kind.id} row={r} /></td>
             </tr>
           ))}</tbody>
@@ -137,6 +171,7 @@ function Changes({ kind, state, sides }: { kind: Kind; state: string; sides: Sid
   )
 }
 
+const mark = (id: string, r: Changed) => `${id} ${r.a} ${r.b}`
 const pairHref = ({ route, query }: Sides, id: string, a: number, b: number) =>
   href(route.project, route.variant, 'pair', { id, row: a, in: query.other, with: query.b, to: b })
 

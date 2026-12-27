@@ -64,7 +64,7 @@ export function PairView({ path, route, data, table, project, variant, position,
       {otherData && !otherTable && <p className="empty">The other variant has no such objects.</p>}
       {elsewhere && to === null && namesake.data && found === undefined && <p className="muted">There is no {a.n} in the other variant. Choose another one.</p>}
       {b && otherTable && otherData && (
-        <SideBySide one={{ name: elsewhere ? `${project.name}, ${variant.name}` : '', table, row: a, route, data, show }} two={{ name: elsewhere ? `${other.project!.name}, ${other.variant!.name}` : '', table: otherTable, row: b, route: otherRoute, data: otherData, show: (place) => show({ ...place, path: otherPath }) }} />
+        <SideBySide one={{ name: elsewhere ? `${project.name}, ${variant.name}` : '', table, row: a, route, data, show }} two={{ name: elsewhere ? `${other.project!.name}, ${other.variant!.name}` : '', table: otherTable, row: b, route: otherRoute, data: otherData, show: (place) => show({ ...place, path: otherPath, open: href(otherRoute.project, otherRoute.variant, 'source', { file: place.file, line: place.line }) }) }} />
       )}
     </div>
   )
