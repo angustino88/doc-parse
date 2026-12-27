@@ -1,17 +1,24 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
 export const number = (value: number) => value.toLocaleString('en')
 export const plural = (count: number, one: string, many = `${one}s`) => `${number(count)} ${count === 1 ? one : many}`
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 export const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
+export const STATES = { changed: 'Changed', new: 'New', gone: 'Gone' } as const
+
+/** A long name that breaks between its words, and not in the middle of one. A copy of it stays the same. */
+export function Breakable({ text }: { text: string }) {
+  return text.split(/(?<=[_.])(?=[^_.])|(?<=[a-z\d])(?=[A-Z])/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)
+}
+
 export function ErrorText({ error }: { error: unknown }) {
   return error ? <p className="error-text" role="alert">{message(error)}</p> : null
 }
 
-const STATES = { ok: ['good', '✓', 'Passed'], failed: ['bad', '✕', 'Failed'], skipped: ['quiet', '–', 'Not possible'] } as const
-export function State({ state }: { state: keyof typeof STATES }) {
-  const [look, sign, word] = STATES[state]
+const CHECKS = { ok: ['good', '✓', 'Passed'], failed: ['bad', '✕', 'Failed'], skipped: ['quiet', '–', 'Not possible'] } as const
+export function State({ state }: { state: keyof typeof CHECKS }) {
+  const [look, sign, word] = CHECKS[state]
   return <span className={`state ${look}`}><span aria-hidden>{sign}</span>{word}</span>
 }
 

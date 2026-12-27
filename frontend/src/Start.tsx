@@ -11,8 +11,8 @@ export function Start() {
   return (
     <main className="start">
       <div className="intro">
-        <h1>From generated BSW code to documents</h1>
-        <p className="muted">Reads the C, header, CSV and ARXML files of a generated AUTOSAR basic software configuration. Look at them as tables here, or download them as Excel, Word or JSON.</p>
+        <h1>Review generated BSW configuration</h1>
+        <p className="muted">Reads the C, header, CSV and ARXML files of a generated AUTOSAR basic software. See what changed between two versions, read the source with the meaning of each line, look up any event, DTC or signal, or download it all as Excel, Word or JSON.</p>
       </div>
       <div className="ways">
         <Upload />
@@ -145,21 +145,27 @@ function Projects() {
   })
   const example = useMutation({ mutationFn: () => call<Project>('/projects/example', 'POST'), onSuccess: (project) => go(href(project.id)) })
   const [deleting, setDeleting] = useState<Project | null>(null)
+  const [picked, setPicked] = useState<string[]>([])
+  const pick = (id: string) => setPicked((now) => (now.includes(id) ? now.filter((i) => i !== id) : [...now, id].slice(-2)))
+  const pair = (projects.data ?? []).filter((p) => picked.includes(p.id)).sort((a, b) => a.created.localeCompare(b.created))
   const remove = useMutation({
     mutationFn: (id: string) => call(`/projects/${id}`, 'DELETE'),
     onSuccess: () => { setDeleting(null); void client.invalidateQueries({ queryKey: ['projects'] }) },
   })
   return (
     <section className="projects">
-      <div className="line"><h2>Projects</h2><span className="spacer" /><button disabled={example.isPending} onClick={() => example.mutate()}>Try the example</button></div>
+      <div className="tools"><h2>Projects</h2><span className="spacer" />
+        {(projects.data?.length ?? 0) > 1 && (pair.length === 2 ? <a className="button primary" href={compareHref(pair[0]!, pair[1]!)}>Compare these two</a> : <span className="muted small">Tick two to compare them</span>)}
+        <button disabled={example.isPending} onClick={() => example.mutate()}>Try the example</button></div>
       <ErrorText error={projects.error ?? example.error} />
       {projects.data?.length === 0 && <p className="empty">Nothing here yet. The example has invented data and shows what the tool does.</p>}
       {!!projects.data?.length && (
         <table className="plain">
-          <thead><tr><th>Name</th><th>From</th><th>Variants</th><th>Loaded</th><th>State</th><th /></tr></thead>
+          <thead><tr><th className="tick" /><th>Name</th><th>From</th><th>Variants</th><th>Loaded</th><th>State</th><th /></tr></thead>
           <tbody>
             {projects.data.map((p) => (
               <tr key={p.id}>
+                <td className="tick"><input type="checkbox" aria-label={`Compare ${p.name}`} disabled={!ready(p).length} checked={picked.includes(p.id)} onChange={() => pick(p.id)} /></td>
                 <td><a href={href(p.id)}>{p.name}</a></td>
                 <td className="muted">{from(p)}</td>
                 <td>{p.variants.map((v) => v.name).join(', ')}</td>
@@ -180,6 +186,15 @@ function Projects() {
       )}
     </section>
   )
+}
+
+const ready = (p: Project) => p.variants.filter((v) => v.status === 'ready')
+
+/** From the older one to the newer one, in a variant that both have. */
+function compareHref(a: Project, b: Project): string {
+  const [one, two] = [ready(a), ready(b)]
+  const first = one.find((v) => two.some((w) => w.name === v.name)) ?? one[0]!
+  return href(a.id, first.id, 'compare', { in: b.id, with: (two.find((v) => v.name === first.name) ?? two[0]!).id })
 }
 
 export function from({ source }: Project): string {

@@ -66,6 +66,8 @@ def link(
             count += 1
             table.id = f"{base}~{count}"
         links.tables[table.id] = table
+        if table.kind == "report":
+            continue  # it can be older than the code, so nothing is taken from it
         for symbol, start in table.arrays.items():
             links.by_symbol.setdefault(symbol, (table, start))
     done: set[int] = set()

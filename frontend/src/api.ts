@@ -34,17 +34,33 @@ export interface Row { p: number; i: number; n: string; l: number; c: (Cell | nu
 export interface Thing { table: string; row: number; name: string }
 export interface Use extends Thing { index: number; column: string; file: string; line: number; objects: Thing[] }
 export interface Related { objects: Thing[]; used: Use[]; used_total: number }
-export interface Places { name: string; total: number; files: { file: string; lines: { line: number; text: string }[] }[] }
+export interface Places { name?: string; total: number; files: { file: string; total?: number; lines: { line: number; text: string }[] }[] }
 export interface Macro { module: string; name: string; raw: string; value?: number | string | boolean; kind: string; file: string; line: number; comment?: string }
 export interface Note { level: 'error' | 'warning' | 'info'; about: string; text: string; count: number; places: string[] }
 export interface Found {
-  tables: string[]; rows: { table: string; row: number; name: string }[]; rows_total: number; macros: Macro[]; macros_total: number
+  tables: string[]; rows: { table: string; row: number; name: string; why?: string }[]; rows_total: number; macros: Macro[]; macros_total: number
 }
+export type Change = 'changed' | 'new' | 'gone'
+/** How many objects of one kind differ. Missing: places that only one side has, so they are not compared */
+export type Kind = { id: string; title: string; same: number; missing: { symbol: string; only: 'a' | 'b' }[] } & Record<Change, number>
+/** One object that differs, with its row on both sides */
+export interface Changed { state: Change; name: string; a: number | null; b: number | null; changes: { symbol: string; name: string; a: string | null; b: string | null }[] }
 export interface Difference {
+  objects: Kind[]
   tables: { id: string; a: number | null; b: number | null }[]
   macros: { module: string; name: string; a: string | null; b: string | null }[]
   macros_total: number
 }
+export interface FileEntry { path: string; module: string; bytes: number }
+/** Some lines of a file, and by line number the objects that begin there */
+export interface Window { file: string; first: number; total: number; lines: string[]; about: Record<number, Thing[]> }
+export interface Size { added: number; removed: number }
+/** A report can be older than the code. Size of the change: of everything, and of the code without comments and spaces */
+export interface ChangedFile { id: string; name: string; a: string | null; b: string | null; state: Change; report: boolean; all: Size; code: Size }
+export interface ChangedFiles { files: ChangedFile[]; same: number }
+/** sign, line before, line after, text */
+export type DiffLine = [' ' | '+' | '-', number | null, number | null, string]
+export interface FileDiff { a: string | null; b: string | null; total: number; next: number | null; hunks: DiffLine[][]; about_a: Record<number, Thing[]>; about_b: Record<number, Thing[]> }
 export interface Page<T> { total: number; rows: T[] }
 
 const ROOT = '/api/v1'
@@ -94,6 +110,9 @@ export function search(values: Record<string, string | number | boolean | undefi
   for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== '') found.set(key, String(value))
   return `?${found}`
 }
+
+export const titleOfThings = (data: Index, things: Thing[]) =>
+  things.map((t) => `${data.tables.find((table) => table.id === t.table)?.title || t.table}: ${t.name}`).join('\n')
 
 export const variantPath = (project: string, variant: string) => `/projects/${encodeURIComponent(project)}/variants/${encodeURIComponent(variant)}`
 

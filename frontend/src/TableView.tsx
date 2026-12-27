@@ -95,6 +95,7 @@ export function TableView({ path, route, data, table, show }: Props) {
           {table.type && `${table.type} · `}
           {table.file ? <button className="link" title={table.file} onClick={() => show({ file: table.file, line: Math.max(1, table.line) })}>{fileName(table.file)}{table.line > 0 && `:${table.line}`}</button> : 'Each row is one object, with what all files say about it. Click its number to see where each value is from.'}
         </p>
+        {table.kind === 'report' && <p className="warned small">This is a CSV report. It can be older than the code, so nothing else here uses its values.</p>}
         {table.problems.map((text) => <p key={text} className="warned small">Look at this: {text}.</p>)}
         <SearchField value={q} onChange={(text) => change({ q: text, row: undefined })} label="Filter by name or value" />
         <ErrorText error={error} />

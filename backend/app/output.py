@@ -10,7 +10,7 @@ import orjson
 from app.parsing.configuration import Configuration
 from app.parsing.tables import Table
 
-FORMAT = 2  # of what is written here. Results with another one are read again
+FORMAT = 3  # of what is written here. Results with another one are read again
 
 
 def _write(path: Path, data: object) -> None:
@@ -121,6 +121,11 @@ class Result:
     def rows_once(self, table_id: str) -> list[dict]:
         """For documents, which go through all tables: this would only push others out."""
         return read_json(self.folder / "tables" / f"{self.numbers[table_id]}.json")
+
+    @property
+    def source(self) -> Path:
+        """The folder with the source files of the project."""
+        return self.folder.parent.parent / "source"
 
     @property
     def macros(self) -> list[dict]:

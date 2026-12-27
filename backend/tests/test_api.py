@@ -33,6 +33,21 @@ def example(client, wait):
     return project
 
 
+def test_results_of_an_older_version_are_read_again(client, wait, settings, example):
+    file = next(settings.data_dir.rglob("project.json"))
+    project = json.loads(file.read_text())
+    for variant in project["variants"]:
+        variant |= {"format": 1}
+    file.write_text(json.dumps(project))
+    base = f"/api/v1/projects/{example['id']}"
+    answer = client.get(f"{base}/variants/beta")
+    assert answer.status_code == 404 and "older version" in answer.json()["detail"]
+    assert client.get(f"{base}/compare", params={"a": "beta", "b": "alpha"}).status_code == 404
+    client.post(f"{base}/read", json={"variants": ["beta"]})
+    wait(example["id"])
+    assert client.get(f"{base}/variants/beta").status_code == 200
+
+
 def test_example_from_start_to_end(client, wait, example):
     states = {v["id"]: v["status"] for v in example["variants"]}
     assert states == {"alpha": "ready", "beta": "ready", "beta-b1": "waiting"}
@@ -95,7 +110,8 @@ def test_documents(client, example):
     assert rows[2][rows[0].index("TxPduCanId")] == 0x110
 
     events = list(book["Diagnostic events"].iter_rows(values_only=True))
-    assert "Dem_DDL.csv, Dem_DDL (same name)" in events[0]
+    assert "Dem_Cfg_DtcId.h, Dem_MapEventIdToDtcId (same number)" in events[0]
+    assert not any(".csv" in str(text) for text in events[0])
     assert events[3][:3] == (2, "BrakePressure_OpenLoad_2", 2)
 
     data = json.loads(client.get(f"{base}/json?modules=CanIf").content)

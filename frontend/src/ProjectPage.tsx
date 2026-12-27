@@ -43,7 +43,7 @@ function Head({ project, route }: { project: Project; route: Route }) {
       <span className="name project-name" title={from(project)}>{project.name}</span>
       {project.variants.length > 0 && (
         <select aria-label="Variant" value={route.variant ?? ''}
-          onChange={(e) => go(href(project.id, e.target.value, route.view === 'compare' ? undefined : route.view, { id: route.query.get('id') ?? undefined }))}>
+          onChange={(e) => go(href(project.id, e.target.value, ['compare', 'pair', 'source'].includes(route.view) ? undefined : route.view, { id: route.query.get('id') ?? undefined }))}>
           {!route.variant && <option value="">Choose a variant</option>}
           {project.variants.map((v) => <option key={v.id} value={v.id}>{v.name}{v.status === 'ready' ? '' : v.status === 'failed' ? ' (failed)' : ' (not read)'}</option>)}
         </select>

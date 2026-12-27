@@ -1,14 +1,16 @@
 """Objects: what all files together say about one event, one DTC, one CAN message.
 
 No file has all of it. The settings of an event are in packed bits, its number and its debouncing in
-defines, its DTC in a macro, the functions that it blocks in FiM, and more is in reports. Here, each
+defines, its DTC in a macro, and the functions that it blocks in FiM. Here, each
 object is one row, and the columns are in groups: one for each place that says something about it.
 
 What belongs together is found in four ways, the most certain first:
     number    the row of an array is the number of the object
     pointer   a value of one row means the other row
     define    the name of a define is a prefix and the name of the object
-    name      the rows of a table have the names of the objects, in comments or in a report
+    name      the rows of a table have the names of the objects, in comments
+
+The CSV reports of the generators are not used: they are not always written again with the code.
 """
 
 import re
@@ -177,7 +179,7 @@ class Objects:
             self.join(source, "same number", source.row if source else lambda _: None, own=True)
 
     def same_name(self, links: Links, modules: str) -> None:
-        """Tables that nobody told us about, such as reports: their rows have the same names."""
+        """Tables that nobody told us about: their rows have the same names."""
         if len(self.by_name) < 1:
             return
         for symbol, (table, _) in list(links.by_symbol.items()):
@@ -257,7 +259,6 @@ class _Diagnostics:
         self.blocks = self._blocks(events)
 
     def _dtc_of(self, events: dict[int, str]) -> dict[int, int]:
-        """From the map of Dem, and without it from the report."""
         found = {}
         if source := part(self.links, "Dem_MapEventIdToDtcId"):
             for event in events:
@@ -265,13 +266,6 @@ class _Diagnostics:
                 value = _value(row.cells[0]) if row and row.cells else None
                 if isinstance(value, int) and value in self.dtcs.place:
                     found[event] = value
-        elif source := part(self.links, "Dem_DDL"):
-            for row in source:
-                event = self.events.by_name.get(spelling(row.name))
-                dtc = source.value(row, "^DTCClassRef")
-                key = self.dtcs.by_name.get(spelling(str(dtc)))
-                if event is not None and key is not None:
-                    found[event] = key
         return found
 
     def _blocks(self, events: dict[int, str]) -> dict[int, list[int]]:
@@ -408,7 +402,7 @@ class _Diagnostics:
         events.defines(self.names, "DEM_DEBPARAM_IDX_")
         events.defines(self.names, "DEM_ENCO_")
         events.defines(self.names, "DemConf_DemEventParameter_")
-        for symbol in ("Dem_Cfg_Dtc_8", "Dem_DtcSeverity"):
+        for symbol in ("Dem_Cfg_CalibDtc_32", "Dem_Cfg_Dtc_8", "Dem_DtcSeverity"):
             source = part(links, symbol)
             if source:
                 events.join(

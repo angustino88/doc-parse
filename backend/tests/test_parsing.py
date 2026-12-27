@@ -33,7 +33,6 @@ def test_nothing_found_in_other_code():
 def test_example_fits_together(configurations, variant):
     states = {c.id: c.state for c in configurations[variant].checks}
     assert "failed" not in states.values(), states
-    assert states["ddl"] == "ok"
 
 
 def test_values_have_symbols_numbers_and_links(configurations):
@@ -202,7 +201,9 @@ def test_an_event_has_its_attributes_from_all_files(configurations):
     code = "Dem_Cfg_Events_DataStructures.c"
     assert event[code, "Dem_EvtParam_32"]["data4.IsRecoverable"]["v"] == 1
     assert event[code, "Dem_EvtParam_16"]["data1.RbaDemBfmUniqueId"]["v"] == 503
-    assert event["Dem_DDL.csv", "Dem_DDL"]["ComponentRef"]["r"] == "Component_BrakePressure"
+    # The reports can be older than the code
+    assert not any(file.endswith(".csv") for file, _ in event)
+    assert event[code, "Dem_Cfg_CalibDtc_32"]["data1"]["v"] == summary["DTC code"]["v"]
     # The define has the name in capital letters
     assert event["Dem_Cfg_Deb.h", "DEM_DEBPARAM_IDX_…"]["DEM_DEBPARAM_IDX"]["v"] == 0
     assert event[code, "Dem_Cfg_Dtc_8"]["data1.Kind"]["v"] == 2
@@ -245,16 +246,24 @@ def test_objects_know_each_other(configurations):
     assert "BrakePressure_OpenLoad_2" in function["Blocked by"]["v"]
 
 
-def test_reports_are_compared_with_the_code(tmp_path):
+def test_an_old_report_changes_nothing(tmp_path):
+    def read(folder, files):
+        for name, data in files.items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(data)
+        variants = find_variants(sorted(files))
+        beta = next(v for v in variants if v.id == "beta")
+        return Reader(folder, sorted(files), beta, variants).read()
+
     files = sample_files()
-    path = next(p for p in files if p.endswith("BETA/Dem_Debounce.csv"))
-    files[path] = files[path].replace(b"OpenLoad_2;2;", b"OpenLoad_2;7;")
-    for name, data in files.items():
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_bytes(data)
-    variants = find_variants(sorted(files))
-    beta = next(v for v in variants if v.id == "beta")
-    checks = Reader(tmp_path, sorted(files), beta, variants).read().checks
-    failed = [c for c in checks if c.state == "failed"]
-    assert [c.id for c in failed] == ["ddl"]
-    assert "BrakePressure_OpenLoad_2: EventId 7 in Dem_Debounce.csv" in failed[0].examples[0]
+    old = {
+        p: d.replace(b"OpenLoad_2;", b"OpenLoad_Old;").replace(b"0x51", b"0x99")
+        if p.endswith(".csv") else d for p, d in files.items()
+    }  # fmt: skip
+    assert old != files
+    one, two = read(tmp_path / "1", files), read(tmp_path / "2", old)
+    for name in ("Overview.Events", "Overview.DTCs"):
+        rows = [[(r.name, r.cells) for r in table(c, name).rows] for c in (one, two)]
+        assert rows[0] == rows[1]
+    assert one.checks == two.checks
+    assert table(two, "Dem.Dem_DDL").rows  # still there to look at
