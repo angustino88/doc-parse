@@ -1,0 +1,166 @@
+import io
+import json
+import tarfile
+import zipfile
+
+import openpyxl
+import pytest
+from docx import Document
+
+from app.sample import sample_files, sample_zip
+
+
+def new(client, name="Test"):
+    return client.post("/api/v1/projects", json={"name": name}).json()["id"]
+
+
+def send(client, project, files):
+    return client.post(
+        f"/api/v1/projects/{project}/files",
+        files=[("files", (name, data)) for name, data in files],
+    )
+
+
+def start(client, wait, project):
+    assert client.post(f"/api/v1/projects/{project}/start").status_code == 200
+    return wait(project)
+
+
+@pytest.fixture
+def example(client, wait):
+    project = wait(client.post("/api/v1/projects/example").json()["id"])
+    assert project["status"] == "ready", project
+    return project
+
+
+def test_example_from_start_to_end(client, wait, example):
+    states = {v["id"]: v["status"] for v in example["variants"]}
+    assert states == {"alpha": "ready", "beta": "ready", "beta-b1": "waiting"}
+    base = f"/api/v1/projects/{example['id']}"
+    assert client.get(f"{base}/variants/beta-b1").status_code == 404
+    client.post(f"{base}/read", json={"variants": ["beta-b1"]})
+    assert all(v["status"] == "ready" for v in wait(example["id"])["variants"])
+
+    index = client.get(f"{base}/variants/beta").json()
+    assert index["summary"]["checks"]["failed"] == 0
+    query = {"id": "CanIf.CanIf_TxPduGen_a", "q": "0x110"}
+    found = client.get(f"{base}/variants/beta/table", params=query).json()
+    assert [r["n"] for r in found["rows"]] == ["BrakePressure_1_Beta_OUT"]
+    down = {"id": "CanIf.CanIf_TxPduGen_a", "sort": 6, "down": True, "limit": 1}
+    assert client.get(f"{base}/variants/beta/table", params=down).json()["rows"][0]["p"] == 8
+    hits = client.get(f"{base}/variants/beta/search", params={"q": "yawrate"}).json()
+    assert hits["rows"] and hits["macros"]
+    table = next(t for t in index["tables"] if t["symbol"] == "CanIf_TxPduGen_a")
+    place = {"file": table["file"], "line": table["line"]}
+    lines = client.get(f"{base}/variants/beta/source", params=place).json()
+    assert "CanIf_TxPduGen_a" in lines["lines"][table["line"] - lines["first"]]
+    place["file"] = "../project.json"
+    assert client.get(f"{base}/variants/beta/source", params=place).status_code == 404
+    difference = client.get(f"{base}/compare", params={"a": "alpha", "b": "beta"}).json()
+    assert any(t["a"] is None for t in difference["tables"]) and difference["macros"]
+
+    assert client.delete(base).status_code == 204
+    assert client.get(base).status_code == 404
+
+
+def test_an_object_and_what_is_connected_with_it(client, example):
+    base = f"/api/v1/projects/{example['id']}/variants/beta"
+    event = {"id": "Overview.Events", "row": 2}
+    used = client.get(f"{base}/related", params=event).json()["used"]
+    assert [(u["table"], u["column"]) for u in used] == [
+        ("CanSM.CanSM_Network_Config_acst", "BusOffErrID")
+    ]
+    row = {"id": "Dem.Dem_EvtParam_32", "row": 3}
+    objects = client.get(f"{base}/related", params=row).json()["objects"]
+    name = "SteeringAngle_Timeout_3"
+    assert objects == [{"table": "Overview.Events", "row": 2, "name": name}]
+
+    places = client.get(f"{base}/places", params=event).json()
+    lines = [line["text"] for f in places["files"] for line in f["lines"]]
+    assert places["total"] == len(lines) and any("STEERINGANGLE_TIMEOUT_3" in t for t in lines)
+    assert not any("Timeout_39" in t for t in lines)
+    assert {f["file"].rpartition("/")[2] for f in places["files"]} >= {"Dem_DDL.csv", "FiM_Cfg.c"}
+    for path in ("related", "places"):
+        for wrong in ({"id": "Overview.Events", "row": 9999}, {"id": "None", "row": 0}):
+            assert client.get(f"{base}/{path}", params=wrong).status_code == 404
+
+
+def test_documents(client, example):
+    base = f"/api/v1/projects/{example['id']}/variants/beta/export"
+    book = openpyxl.load_workbook(io.BytesIO(client.get(f"{base}/xlsx").content))
+    assert all(len(name) <= 31 for name in book.sheetnames)
+    sheet = book["CanIf_TxPduGen_a"]
+    rows = list(sheet.iter_rows(values_only=True))
+    assert rows[2][:2] == (1, "BrakePressure_1_Beta_OUT")
+    assert rows[2][rows[0].index("TxPduCanId")] == 0x110
+
+    events = list(book["Diagnostic events"].iter_rows(values_only=True))
+    assert "Dem_DDL.csv, Dem_DDL (same name)" in events[0]
+    assert events[3][:3] == (2, "BrakePressure_OpenLoad_2", 2)
+
+    data = json.loads(client.get(f"{base}/json?modules=CanIf").content)
+    assert list(data["modules"]) == ["CanIf"]
+    assert data["modules"]["CanIf"]["defines"] and data["links"]
+
+    document = Document(io.BytesIO(client.get(f"{base}/docx").content))
+    heads = [p.text for p in document.paragraphs if p.style.name.startswith("Heading")]
+    assert "CanIf_TxPduGen_a" in heads and "Checks" in heads
+    assert len(document.tables) > 20
+
+
+def test_zip_and_folder_give_the_same(client, wait):
+    one, two = new(client), new(client)
+    assert send(client, one, [("code.zip", sample_zip())]).status_code == 200
+    files = [(f"Top/{name}", data) for name, data in sample_files().items()]
+    send(client, two, files[:10])
+    send(client, two, files[10:])
+    results = [start(client, wait, p)["variants"] for p in (one, two)]
+    assert [v["summary"] for v in results[0] if "summary" in v] == [
+        v["summary"] for v in results[1] if "summary" in v
+    ]
+
+
+def test_tar_and_bad_names(client, wait, settings):
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w:gz") as archive:
+        for name, data in [*sample_files().items(), ("../../outside.c", b"int a;")]:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+        link = tarfile.TarInfo("gen/link.c")
+        link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+        archive.addfile(link)
+    project = new(client)
+    send(client, project, [("code.tgz", packed.getvalue()), ("../up.c", b"x")])
+    assert start(client, wait, project)["status"] == "ready"
+    assert not list(settings.data_dir.rglob("outside.c"))
+    assert not list(settings.data_dir.rglob("up.c"))
+    assert not list(settings.data_dir.rglob("link.c"))
+
+
+def test_archive_that_unpacks_to_too_much(client, wait, settings, monkeypatch):
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("gen/a/CanIf_PBcfg.c", b" " * 3_000_000)
+    monkeypatch.setattr(settings, "max_file_bytes", 1_000_000)
+    project = new(client)
+    send(client, project, [("code.zip", packed.getvalue())])
+    done = start(client, wait, project)
+    assert done["status"] == "failed" and "too large" in done["error"]
+
+
+def test_uploads_without_a_configuration(client, wait):
+    project = new(client)
+    send(client, project, [("main.c", b"int main(void) { return 0; }")])
+    assert "no generated configuration" in start(client, wait, project)["error"]
+    project = new(client)
+    send(client, project, [("broken.zip", b"PK nothing")])
+    assert "cannot be unpacked" in start(client, wait, project)["error"]
+
+
+def test_other_pages_are_refused(client):
+    evil = {"Origin": "http://evil.example"}
+    assert client.post("/api/v1/projects", json={"name": "a"}, headers=evil).status_code == 403
+    assert client.get("/api/v1/projects", headers={"Host": "evil.example"}).status_code == 400
+    own = {"Origin": "http://localhost"}
+    assert client.post("/api/v1/projects", json={"name": "a"}, headers=own).status_code == 200

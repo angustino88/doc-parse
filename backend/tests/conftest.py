@@ -1,0 +1,51 @@
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import get_settings
+from app.parsing.configuration import Reader
+from app.parsing.scan import find_variants
+from app.sample import sample_files
+
+
+@pytest.fixture(scope="session")
+def configurations(tmp_path_factory):
+    """The example, read: {name of the variant: Configuration}."""
+    root = tmp_path_factory.mktemp("example")
+    files = sample_files()
+    for path, data in files.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_bytes(data)
+    paths = sorted(files)
+    variants = find_variants(paths)
+    return {v.id: Reader(root, paths, v, variants).read() for v in variants}
+
+
+@pytest.fixture
+def settings(tmp_path, monkeypatch):
+    found = get_settings()
+    monkeypatch.setattr(found, "data_dir", tmp_path)
+    monkeypatch.setattr(found, "workers", 1)
+    return found
+
+
+@pytest.fixture
+def client(settings):
+    from app.main import app
+
+    with TestClient(app, base_url="http://localhost") as http:
+        yield http
+
+
+@pytest.fixture
+def wait(client):
+    def until_done(project_id: str) -> dict:
+        for _ in range(600):
+            project = client.get(f"/api/v1/projects/{project_id}").json()
+            if project["status"] != "working":
+                return project
+            time.sleep(0.05)
+        raise AssertionError("This takes too long")
+
+    return until_done
