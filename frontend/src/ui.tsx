@@ -1,9 +1,14 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
 export const number = (value: number) => value.toLocaleString('en')
 export const plural = (count: number, one: string, many = `${one}s`) => `${number(count)} ${count === 1 ? one : many}`
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 export const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+
+/** A long name that breaks between its words, and not in the middle of one. A copy of it stays the same. */
+export function Breakable({ text }: { text: string }) {
+  return text.split(/(?<=[_.])(?=[^_.])|(?<=[a-z\d])(?=[A-Z])/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)
+}
 
 export function ErrorText({ error }: { error: unknown }) {
   return error ? <p className="error-text" role="alert">{message(error)}</p> : null

@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, SecretStr
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app import github, projects, related
+from app import compare, github, projects, related
 from app.config import get_settings
 from app.errors import ToolError
 from app.export import Selection, excel, json_file, word
@@ -299,30 +299,38 @@ def source_lines(
     return {"file": file, "first": first, "lines": [text[:1000] for text in lines]}
 
 
+def pair(project_id: str, a: str, b: str, other: str = "") -> tuple[Result, Result]:
+    """Two variants. The second one can be of another project."""
+    return result_of(project_id, a), result_of(other or project_id, b)
+
+
+Pair = Annotated[tuple[Result, Result], Depends(pair)]
+
+
 @router.get("/projects/{project_id}/compare")
-def compare(project_id: str, a: str, b: str) -> dict:
-    """Sizes of tables, and settings that are not the same in two variants."""
-    one, two = result_of(project_id, a), result_of(project_id, b)
-    sizes = [{t["id"]: t["rows"] for t in r.index["tables"]} for r in (one, two)]
-    tables = [
-        {"id": id, "a": sizes[0].get(id), "b": sizes[1].get(id)}
-        for id in {**sizes[0], **sizes[1]}
+def get_comparison(results: Pair) -> dict:
+    return compare.summary(*results)
+
+
+@router.get("/projects/{project_id}/compare/objects")
+def get_differences(
+    results: Pair, id: str, q: str = "", state: Literal["", *compare.STATES] = "",
+    offset: Offset = 0, limit: Limit = 100,
+) -> dict:  # fmt: skip
+    """The objects of one kind that are not the same, with each value that is different."""
+    if not any(t["id"] == id and t["groups"] for r in results for t in r.index["tables"]):
+        raise ToolError("These objects are not in the variants.", 404)
+    words = q.lower().split()
+    found = [
+        entry for entry in compare.differences(*results, id)[0]
+        if state in ("", entry["state"]) and all(w in _searched(entry) for w in words)
     ]  # fmt: skip
-    settings = []
-    for r in (one, two):
-        found: dict[tuple[str, str], str] = {}
-        for macro in r.macros:
-            if macro["kind"] in ("switch", "value", "empty"):
-                value = macro.get("value", macro["raw"])
-                text = macro["raw"] if macro["kind"] == "switch" else str(value)
-                found.setdefault((macro["module"], macro["name"]), text or "defined")
-        settings.append(found)
-    macros = [
-        {"module": key[0], "name": key[1], "a": settings[0].get(key), "b": settings[1].get(key)}
-        for key in {**settings[0], **settings[1]}
-        if settings[0].get(key) != settings[1].get(key)
-    ]
-    return {"tables": tables, "macros": macros[:5000], "macros_total": len(macros)}
+    return {"total": len(found), "rows": found[offset : offset + limit]}
+
+
+def _searched(entry: dict) -> str:
+    changes = (f"{c['symbol']}.{c['name']} {c['a']} {c['b']}" for c in entry["changes"])
+    return "\n".join((entry["name"], *changes)).lower()
 
 
 @router.get(_VARIANT + "/export/{kind}")

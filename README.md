@@ -61,8 +61,12 @@ its count says, and whether NvM and Fee agree about each block. One that failed 
 the configuration, a mix of versions, or a form of code that the tool does not know yet. Look at the
 place in the code before you trust the table: each table and row has a link to it.
 
-**Compare variants** shows tables with another number of rows, and settings with another value. It does
-not compare the rows themselves.
+**Compare** puts a variant next to another one, of the same upload or of another upload. For events, DTCs,
+CAN messages, signals, functions and NVRAM blocks it shows which are new, gone or changed, and each value
+that is different. Objects are found again by their name, so one that was renamed is shown as gone and new.
+A number that only moved, because another object came before it, is no change. What only one of the two has,
+such as a report that was not uploaded, is not compared, and the page says so. It also shows tables with
+another number of rows, and settings with another value.
 
 ## Objects: linked across the files
 
@@ -71,7 +75,10 @@ No file has everything about, for example, a diagnostic event. Its settings are 
 DTC in `Dem_Cfg_DtcId.h`, the functions that it blocks in `FiM_Cfg.c`, and more is in the reports `Dem_DDL.csv`
 and `Dem_Debounce.csv`. Under **Objects**, each event is one row with all of this. Open it to see:
 
-- **its attributes**, in groups by file, each with the line in the source and the reason why it belongs to the event
+- **its attributes**, each with the line in the source. For events and DTCs they are in groups **by topic**, such
+  as debouncing, and what several files say is there once, or with all values if they differ. **By file** shows
+  each array with the names of the code, and the reason why it belongs to the event
+- **Compare with…**: another object next to it, for example two events, or the same event in two uploads
 - **Used by**: the places in other tables that mean this object, for example the bus-off event of a CAN network
 - **The name in all files**: each line that has the name, in all its spellings, also in code and comments
 
@@ -129,6 +136,7 @@ Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` 
 | `parsing/objects.py` | Objects: what all files say about one event, one CAN message and so on |
 | `parsing/checks.py` | The checks |
 | `related.py` | What uses an object, and its name in all files |
+| `compare.py` | What is different in two variants or two uploads |
 | `export/` | Excel, Word and JSON |
 | `intake.py`, `github.py` | Uploads and downloads, with their limits |
 | `projects.py`, `main.py` | Projects and the API |

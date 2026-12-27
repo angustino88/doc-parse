@@ -40,7 +40,13 @@ export interface Note { level: 'error' | 'warning' | 'info'; about: string; text
 export interface Found {
   tables: string[]; rows: { table: string; row: number; name: string }[]; rows_total: number; macros: Macro[]; macros_total: number
 }
+export type Change = 'changed' | 'new' | 'gone'
+/** How many objects of one kind differ. Missing: places that only one side has, so they are not compared */
+export type Kind = { id: string; title: string; same: number; missing: { symbol: string; only: 'a' | 'b' }[] } & Record<Change, number>
+/** One object that differs, with its row on both sides */
+export interface Changed { state: Change; name: string; a: number | null; b: number | null; changes: { symbol: string; name: string; a: string | null; b: string | null }[] }
 export interface Difference {
+  objects: Kind[]
   tables: { id: string; a: number | null; b: number | null }[]
   macros: { module: string; name: string; a: string | null; b: string | null }[]
   macros_total: number
