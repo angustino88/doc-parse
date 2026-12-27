@@ -292,6 +292,11 @@ class Builder:
         # The header lists them from the lowest bit, so they fit only if none is missing
         if listed and len(listed) == len(layout):
             names = dict(zip(sorted(layout), listed, strict=True))
+        elif listed and len(listed) > 1:
+            table.problems.append(
+                f"{name}: the header names {len(listed)} values, but {len(layout)} were found "
+                "in the number, so these names are not used"
+            )
         for position in sorted(layout):
             width = layout[position]
             last = position + width - 1

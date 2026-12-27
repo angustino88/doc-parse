@@ -332,6 +332,16 @@ class _Diagnostics:
 
     def _make_events(self) -> None:
         events, links, main = self.events, self.links, part(self.links, "Dem_EvtParam_32")
+        # Which of the three arrays has a setting is not the same in all projects
+        arrays = ("Dem_EvtParam_32", "Dem_EvtParam_16", "Dem_EvtParam_8")
+        parameters = [found for symbol in arrays if (found := part(links, symbol))]
+
+        def setting(key, pattern: str) -> Cell | None:
+            for array in parameters:
+                if array.table.column(pattern) is not None:
+                    return array.cell(array.row(key), pattern)
+            return None
+
         conditions = self.names.numbers("DemConf_DemEnableCondition_")
         storage = self.names.numbers("DemConf_DemStorageCondition_")
 
@@ -345,9 +355,13 @@ class _Diagnostics:
 
         def group(key, pattern: str, prefix: str, known: dict[int, str]) -> Cell | None:
             """DEM_ENCOGRPIDX_X is the number of a group, and DEM_ENCOGROUP_X has its bits."""
-            cell = main.cell(main.row(key), pattern) if main else None
+            cell = setting(key, pattern)
             by_name = [n for n in (cell or {}).get("s", ()) if n.startswith(prefix)]
-            by_number = self.names.numbers(prefix).get(_value(cell)) if _value(cell) else None
+            # A plain number is only surely the number of a group if the field is named so
+            numbered = any(array.table.column(f"{pattern}.*Index") is not None
+                           for array in parameters)  # fmt: skip
+            value = _value(cell) if numbered else None
+            by_number = self.names.numbers(prefix).get(value) if value else None
             for name in by_name or ([prefix + by_number] if by_number else []):
                 macro = self.names.macro(name.replace("GRPIDX_", "GROUP_"))
                 if macro and macro.name != name:
@@ -361,8 +375,8 @@ class _Diagnostics:
             lambda key: [
                 number(key), self.dtcs.jump(self.dtc_of.get(key)),
                 self._dtc_code(self.dtc_of.get(key)), functions(key),
-                group(key, "EnableConditionGroupIndex", "DEM_ENCOGRPIDX_", conditions),
-                group(key, "StorageConditionGroupIndex", "DEM_STOCOGRPIDX_", storage),
+                group(key, "EnableCondition(GroupIndex|s$)", "DEM_ENCOGRPIDX_", conditions),
+                group(key, "StorageCondition(GroupIndex|s$)", "DEM_STOCOGRPIDX_", storage),
             ],
         )  # fmt: skip
         events.same_number(
@@ -371,7 +385,7 @@ class _Diagnostics:
         environment = part(links, "DEM_CFG_ENVEVENTID2ENVDATA")
         if environment and main and environment.length == main.length:
             events.same_number(links, environment.symbol)  # else it does not count like events
-        self._debouncing(main)
+        self._debouncing(setting)
         # The numbers in these lists are of no use alone. What they mean is under "Blocks"
         events.joined |= {
             "FiM_Cfg_NumOffsetEvent_auo",
@@ -389,15 +403,12 @@ class _Diagnostics:
                     lambda key, source=source: source.row(self.dtc_of.get(key)),
                 )  # fmt: skip
 
-    def _debouncing(self, main: Part | None) -> None:
+    def _debouncing(self, setting: Callable[[Hashable, str], Cell | None]) -> None:
         """The method says which of three tables has the parameters, the index says which row."""
-        if not main:
-            return
-
         methods = self.names.numbers("DEM_DEBMETH_IDX_")
 
         def method(key) -> str:
-            cell = main.cell(main.row(key), "DebounceMethodIndex")
+            cell = setting(key, "DebounceMethodIndex")
             said = " ".join((cell or {}).get("s", ()))
             return (said or methods.get(_value(cell), "")).upper()
 
@@ -410,7 +421,7 @@ class _Diagnostics:
 
             def row(key, source=source, words=words) -> Row | None:
                 if source and any(word in method(key) for word in words):
-                    return source.row(main.value(main.row(key), "DebounceParamSettingIndex"))
+                    return source.row(_value(setting(key, "DebounceParamSettingIndex")))
                 return None
 
             self.events.join(source, "through its debounce method and index", row)
