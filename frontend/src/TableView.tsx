@@ -74,7 +74,7 @@ export function TableView({ path, route, data, table, show }: Props) {
       <span className="name">{text}</span>{sort?.column === column && <span aria-hidden>{sort.down ? '↓' : '↑'}</span>}
     </button>
   )
-  // An object has a page of its own
+  // An object has a page of its own. Only the number opens it, so that the text of a row can be selected
   const open = (index: number) => {
     const row = loaded.get(index)
     if (!row) return
@@ -93,7 +93,7 @@ export function TableView({ path, route, data, table, show }: Props) {
         <p className="muted small">
           {module && <><a href={href(route.project, route.variant, 'module', { id: module.name })}>{module.name}</a>{' · '}</>}
           {table.type && `${table.type} · `}
-          {table.file ? <button className="link" title={table.file} onClick={() => show({ file: table.file, line: Math.max(1, table.line) })}>{fileName(table.file)}{table.line > 0 && `:${table.line}`}</button> : 'Each row is one object, with what all files say about it. Open one to see where each value is from.'}
+          {table.file ? <button className="link" title={table.file} onClick={() => show({ file: table.file, line: Math.max(1, table.line) })}>{fileName(table.file)}{table.line > 0 && `:${table.line}`}</button> : 'Each row is one object, with what all files say about it. Click its number to see where each value is from.'}
         </p>
         {table.problems.map((text) => <p key={text} className="warned small">Look at this: {text}.</p>)}
         <SearchField value={q} onChange={(text) => change({ q: text, row: undefined })} label="Filter by name or value" />
@@ -125,12 +125,12 @@ export function TableView({ path, route, data, table, show }: Props) {
             {items.map((item) => {
               const row = loaded.get(item.index)
               return (
-                <div key={item.key} role="row" aria-rowindex={item.index + 2} onClick={() => open(item.index)}
+                <div key={item.key} role="row" aria-rowindex={item.index + 2}
                   className={`grid-row${row?.k ? ' special' : ''}${row && row.p === chosen ? ' chosen' : ''}`}
                   style={{ gridTemplateColumns: template, transform: `translateY(${item.start}px)`, height: HEIGHT }}>
                   {row && (
                     <>
-                      <span role="cell" className="index"><button className="plain-button" aria-label={`Details of row ${row.i}`}>{row.i}</button></span>
+                      <span role="cell" className="index"><button className="link" title="Details" aria-label={`Details of row ${row.i}`} onClick={() => open(item.index)}>{row.i}</button></span>
                       {grouped && <span role="cell" title={row.a}>{row.a}</span>}
                       {named && <span role="cell" className="fixed" title={row.n}>{row.n || (row.k && <em className="muted">{row.k}</em>)}</span>}
                       {second && <span role="cell" title={row.m}>{row.m}</span>}
@@ -166,7 +166,7 @@ function Value({ cell, route }: { cell: Cell; route: Route }) {
   const title = more ? `${text}  =  ${more}` : text
   return (
     <span className="value" title={title}>
-      {cell.to ? <a href={tableHref(route, cell.to[0], cell.to[1])} onClick={(e) => e.stopPropagation()}>{text}</a> : text}
+      {cell.to ? <a href={tableHref(route, cell.to[0], cell.to[1])} draggable={false} onClick={(e) => { if (window.getSelection()?.toString()) e.preventDefault() }}>{text}</a> : text}
       {more && more.length <= 14 && <span className="muted"> {more}</span>}
     </span>
   )

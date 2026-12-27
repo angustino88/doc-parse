@@ -131,7 +131,7 @@ table.plain { width: 100%; background: var(--plot); border: 1px solid var(--line
 .grid-head { font-weight: 600; }
 .grid-places > :not(.index, .fixed) { border-left: 1px solid var(--edge); font-weight: 500; }
 .grid-head button { justify-content: flex-start; height: 28px; background: none; border: 0; border-radius: 0; font-weight: 600; }
-.grid [role='row']:not(.grid-head, .grid-places) { position: absolute; top: 0; left: 0; min-width: 100%; cursor: pointer; }
+.grid [role='row']:not(.grid-head, .grid-places) { position: absolute; top: 0; left: 0; min-width: 100%; }
 .grid [role='row']:not(.grid-head, .grid-places):hover { background: var(--chrome); }
 .grid .special { color: var(--text-2); font-style: italic; }
 .grid .chosen, .grid .chosen:hover { background: var(--on-soft) !important; }
@@ -140,10 +140,9 @@ table.plain { width: 100%; background: var(--plot); border: 1px solid var(--line
 .grid-places > * { overflow: clip; }
 .grid-places .stays { position: sticky; }
 /* The name stays in sight, because objects have many columns */
-.objects .index, .objects .fixed { position: sticky; z-index: 1; background: var(--plot); }
-.objects .index { left: 0; } .objects .fixed { left: 60px; border-right: 1px solid var(--line); }
-.objects .grid-top .index, .objects .grid-top .fixed { background: var(--raised); }
-.plain-button { height: auto; padding: 0; background: none; border: 0; color: inherit; font-weight: 400; }
+.grid .index, .objects .fixed { position: sticky; z-index: 1; background: var(--plot); }
+.grid .index { left: 0; } .objects .fixed { left: 60px; border-right: 1px solid var(--line); }
+.grid .grid-top .index, .objects .grid-top .fixed { background: var(--raised); }
 .details { width: 380px; flex: none; overflow: auto; padding: 14px 16px; background: var(--chrome); border-left: 1px solid var(--line); }
 .details dl { margin-top: 10px; }
 .details dl > div { padding: 6px 0; border-top: 1px solid var(--line); }
