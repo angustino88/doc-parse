@@ -353,10 +353,22 @@ class _Diagnostics:
                 for f in dict.fromkeys(self.blocks.get(key, ()))
             ])  # fmt: skip
 
+        def behind(name: str, prefix: str) -> str | None:
+            """The define of a group can be behind another one, such as DEM_ENCO_<event>."""
+            for _ in range(5):
+                if name.startswith(prefix):
+                    return name
+                macro = self.names.macro(name)
+                if not macro:
+                    break
+                name = macro.body.strip("() ")
+            return None
+
         def group(key, pattern: str, prefix: str, known: dict[int, str]) -> Cell | None:
             """DEM_ENCOGRPIDX_X is the number of a group, and DEM_ENCOGROUP_X has its bits."""
             cell = setting(key, pattern)
-            by_name = [n for n in (cell or {}).get("s", ()) if n.startswith(prefix)]
+            said = (cell or {}).get("s", ())
+            by_name = [n for name in said if (n := behind(name, prefix))]
             # A plain number is only surely the number of a group if the field is named so
             numbered = any(array.table.column(f"{pattern}.*Index") is not None
                            for array in parameters)  # fmt: skip
@@ -394,6 +406,7 @@ class _Diagnostics:
         }
         events.same_name(links, "Dem|rba_Dem|FiM")
         events.defines(self.names, "DEM_DEBPARAM_IDX_")
+        events.defines(self.names, "DEM_ENCO_")
         events.defines(self.names, "DemConf_DemEventParameter_")
         for symbol in ("Dem_Cfg_Dtc_8", "Dem_DtcSeverity"):
             source = part(links, symbol)

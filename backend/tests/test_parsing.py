@@ -92,6 +92,8 @@ typedef struct
 #define DemConf_DemEnableCondition_IgnitionOn  0u
 #define DEM_ENCOGRPIDX_Running  1u
 #define DEM_ENCOGROUP_Running  { 1u }
+#define DEM_ENCO_OPEN  (DEM_ENCOGRPIDX_Running)
+#define DEM_DEBPARAM_IDX_OPEN  1u
 #define DEM_DEBMETH_IDX_ARTIME  1u
 #define DEM_CFG_DEBARTIME_PARAMSET1 \\
 { \\
@@ -105,7 +107,7 @@ typedef struct
 const Dem_EvtParam_8Type Dem_EvtParam_8[2] =
 {
   { 0, 0, 0, 0 },
-  { DEM_ENCOGRPIDX_Running, 3, 4, 1 }, /* Open */
+  { DEM_ENCO_OPEN, 2u, 40u, DEM_DEBPARAM_IDX_OPEN }, /* Open */
 };
 const Dem_EvtParam_32Type Dem_EvtParam_32[2] =
 {
@@ -133,6 +135,7 @@ def test_another_layout_of_the_event_parameters(tmp_path):
 
     event = object_of(table(read, "Overview.Events"), "Open")
     assert event["Summary", ""]["Enable conditions"]["v"] == "IgnitionOn"
+    assert event["Dem_Cfg_Events.h", "DEM_ENCO_…"]["DEM_ENCO"]["r"] == "(DEM_ENCOGRPIDX_Running)"
     debouncing = event["Dem_Cfg_Events.h", "DEM_CFG_DEBARTIME_PARAMSET1"]
     assert debouncing["TimeFailedThreshold"]["v"] == 500
 
