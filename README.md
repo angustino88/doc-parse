@@ -39,6 +39,10 @@ Every folder inside a folder `gen` is one variant:
 Without `gen`, a folder with files such as `CanIf_PBcfg.c` is one variant. The first 12 variants are read
 at once. Others, and those that replace files, are read when they are opened.
 
+A number such as `data2` gets the names of its bits from the comment behind it in the header
+(`uint32 data2;  // Category, ..., EventPriority, ...`), listed from the lowest bit. They are used if
+there are as many names as parts in the value.
+
 Load the headers of the static code too if you have them: they have the names of the fields and the
 values of many constants. Without them, the names come from the comments, and what is missing is listed
 under **Notes**.

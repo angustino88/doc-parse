@@ -465,8 +465,15 @@ DEM_MAP_EVENTID_DTCID
 #define DEM_DEBMETH_IDX_MONINTERNAL (0u)
 #define DEM_DEBMETH_IDX_ARTIME (1u)
 #define DEM_DEBMETH_IDX_ARCTR (2u)
-typedef struct { uint16 data1; } Dem_EvtParam_16Type;
-typedef struct { uint32 data2; uint32 data4; } Dem_EvtParam_32Type;
+typedef struct
+{
+   uint16 data1;  // RbaDemBfmUniqueId
+} Dem_EvtParam_16Type;
+typedef struct
+{
+   uint32 data2;  // Category, EventUserDefinedDTCOrigin, DebounceParamSettingIndex, EventPriority, EnableConditionGroupIndex
+   uint32 data4;  // DebounceBehavior, IsRecoverable, DebounceMethodIndex
+} Dem_EvtParam_32Type;
 typedef struct { uint32 data1; } Dem_Cfg_CalibDtc_32Type;
 typedef struct { uint8 data1; } Dem_Cfg_Dtc_8Type;
 extern const Dem_EvtParam_32Type Dem_EvtParam_32[];

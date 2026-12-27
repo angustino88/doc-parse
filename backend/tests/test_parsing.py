@@ -62,6 +62,13 @@ def test_dem_bits(configurations):
     assert found.rows[0].kind == "dummy"
 
 
+def test_names_of_bits_from_the_comment_in_the_header(configurations):
+    found = table(configurations["alpha"], "Dem.Dem_EvtParam_32")
+    names = [c.name for c in found.columns]
+    assert "data2.EventUserDefinedDTCOrigin" in names
+    assert "data4.DebounceBehavior" in names
+
+
 def test_array_declared_in_a_macro(configurations):
     found = table(configurations["alpha"], "Dem.Dem_MapEventIdToDtcId")
     assert len(found.rows) > 1
@@ -123,7 +130,7 @@ def test_an_event_has_its_attributes_from_all_files(configurations):
     assert summary["Enable conditions"]["v"] == "IgnitionOn, VoltageOk"
     code = "Dem_Cfg_Events_DataStructures.c"
     assert event[code, "Dem_EvtParam_32"]["data4.IsRecoverable"]["v"] == 1
-    assert event[code, "Dem_EvtParam_16"]["data1"]["v"] == 503
+    assert event[code, "Dem_EvtParam_16"]["data1.RbaDemBfmUniqueId"]["v"] == 503
     assert event["Dem_DDL.csv", "Dem_DDL"]["ComponentRef"]["r"] == "Component_BrakePressure"
     # The define has the name in capital letters
     assert event["Dem_Cfg_Deb.h", "DEM_DEBPARAM_IDX_…"]["DEM_DEBPARAM_IDX"]["v"] == 0

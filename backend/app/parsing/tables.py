@@ -32,6 +32,7 @@ _ROW_NAMES = [
 ]
 _NOISE = re.compile(r"\bRULE\b|VIOLATION|^\(?\d*\)?$|^Variant\s*:", re.I)
 _LAST = re.compile(r"invalid entry|break the loop|end of (list|table)", re.I)
+_ANONYMOUS = re.compile(r"data\d*")  # its name says nothing about what is in it
 _SCALARS = re.compile(r"^(u|s)?int(8|16|32|64)?(_least)?$|^(boolean|char|float\w*)$|\*$")
 
 
@@ -249,6 +250,7 @@ class Builder:
                 name, source, note = header[position], "header", ""
             else:
                 name, source, note = f"[{position}]", "position", ""
+            listed = _listed(known) if known else []
             if name in used:
                 name = f"{name} ({position})"
             used.add(name)
@@ -259,10 +261,12 @@ class Builder:
             if self._is_spread(column, inner):
                 self._spread(table, column, found, inner, path, [], depth + 1)
                 continue
-            table.columns.append(Column(path, source, note))
+            title = f"{path}.{listed[0]}" if len(listed) == 1 else path
+            table.columns.append(Column(title, source, note))
             for row, node in zip(found, column, strict=True):
                 row.cells.append(self.values.cell(node) if node is not None else None)
-            self._unpack(table, len(table.columns) - 1, column, found, table.symbol, name)
+            index = len(table.columns) - 1
+            self._unpack(table, index, column, found, table.symbol, name, listed)
 
     @staticmethod
     def _is_spread(column: list[Node | None], fields: list[Field] | None) -> bool:
@@ -276,7 +280,7 @@ class Builder:
 
     def _unpack(
         self, table: Table, index: int, column: list[Node | None], found: list[Row],
-        symbol: str, name: str,
+        symbol: str, name: str, listed: list[str] | None = None,
     ) -> None:  # fmt: skip
         """Several values in the bits of one number get a column each."""
         parts = [packed(n.text) if n is not None and n.items is None else None for n in column]
@@ -285,6 +289,9 @@ class Builder:
             for position, width, _value in part or ():
                 layout[position] = max(width, layout.get(position, 0))
         names = {position: text for position, _, text in self.bits.get((symbol, name), ())}
+        # The header lists them from the lowest bit, so they fit only if none is missing
+        if listed and len(listed) == len(layout):
+            names = dict(zip(sorted(layout), listed, strict=True))
         for position in sorted(layout):
             width = layout[position]
             last = position + width - 1
@@ -303,6 +310,14 @@ class Builder:
 def _looks_like_rows(items: list[Node]) -> bool:
     lists = sum(item.items is not None for item in items)
     return lists * 2 > len(items) or (lists == 0 and len(items) > 1)
+
+
+def _listed(known: Field) -> list[str]:
+    """The comment behind "uint32 data2;" can name what the number holds: "Category, Priority"."""
+    if not _ANONYMOUS.fullmatch(known.name):
+        return []
+    names = [n.strip() for n in known.note.rstrip(" .,;").split(",")]
+    return names if all(re.fullmatch(r"[A-Za-z_]\w*", n) for n in names) else []
 
 
 def _label(note: str) -> str:
