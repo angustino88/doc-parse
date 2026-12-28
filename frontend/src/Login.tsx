@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useState } from 'react'
 import { ApiError, call, type LoginConfig, type User } from './api'
 import { finishLogin, startLogin } from './entra'
+import { Loading } from './Muncher'
 import { ErrorText, Popup, ThemeButton } from './ui'
 
 const ME = { queryKey: ['me'], queryFn: () => call<User>('/auth/me'), staleTime: Infinity, retry: false }
@@ -28,7 +29,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   if (config.data && signedOut) return <LoginPage config={config.data} failed={login.error} />
   const error = config.error ?? me.error
   if (error) return <main className="center"><ErrorText error={error} /></main>
-  return me.data ? children : null
+  return me.data ? children : <Loading text="Starting" />
 }
 
 function LoginPage({ config, failed }: { config: LoginConfig; failed: unknown }) {

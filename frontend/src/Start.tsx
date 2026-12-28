@@ -4,6 +4,7 @@ import { call, type Project, search, send, type Workspace } from './api'
 import { canKeep, filesOf, forget, pickFolder, remember as rememberFolder } from './local'
 import { ARCHIVES, batches, choose, fromDrop, fromInput, nameOf, type Picked } from './files'
 import { useAlone } from './Login'
+import { Loading } from './Muncher'
 import { go, href } from './route'
 import { AccessRequests, NoAccess, ProjectDialog, SpaceDialog, SpaceMenu, useSpaces } from './Sharing'
 import { currentOf, EVERYONE, inSpace, remember, remembered } from './spaces'
@@ -28,7 +29,7 @@ export function Start({ at }: { at?: string }) {
     if (unseen) void call(`/workspaces/${unseen}/seen`, 'PUT').then(() => client.invalidateQueries({ queryKey: ['workspaces'] }), () => {})
   }, [client, unseen])
 
-  if (!all || !current) return <main className="center"><ErrorText error={spaces.error} /></main>
+  if (!all || !current) return spaces.error ? <main className="center"><ErrorText error={spaces.error} /></main> : <Loading text="Opening the workspace" />
   if (at && !there) return spaces.isPlaceholderData ? null : <NoAccess what="this workspace" of={{ workspace_id: at }} />
   return (
     <main className="start">
@@ -102,11 +103,9 @@ function Upload({ space }: { space: string }) {
     <section className={`way drop${over ? ' over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={drop}>
       <h2>Upload</h2>
       {sent ? (
-        <>
-          <p>{sent.part < 1 ? `Uploading ${plural(sent.files, 'file')}` : 'The server stores the files'}</p>
-          <progress value={sent.part} />
-          <div><button onClick={() => cancel.current?.abort()}>Cancel</button></div>
-        </>
+        <Loading now text={sent.part < 1 ? `Uploading ${plural(sent.files, 'file')}` : 'The server stores the files'} progress={sent.part < 1 ? sent.part : undefined}>
+          <button onClick={() => cancel.current?.abort()}>Cancel</button>
+        </Loading>
       ) : (
         <>
           <p>Drop a folder or an archive here, or choose one. The folder should have <code>gen</code> in it, and the headers next to it.</p>
@@ -158,7 +157,7 @@ function Repository({ space }: { space: string }) {
   return (
     <section className="way">
       <h2>From {services}</h2>
-      <form onSubmit={submit}>
+      {load.isPending || load.isSuccess ? <Loading now text={`Loading from ${/^(https?:\/\/)?([^/@]*@)?bitbucket\.org\b/i.test(address.trim()) ? 'Bitbucket' : 'GitHub'}`} /> : <form onSubmit={submit}>
         <label>Address of the repository
           <input required value={address} onChange={(e) => setAddress(e.target.value)} placeholder={`https://${hosts[0]}/owner/name`} />
         </label>
@@ -171,8 +170,8 @@ function Repository({ space }: { space: string }) {
           <input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
         </label>
         <p className="muted small">The token needs to read the contents of the repository and nothing else. It is used once and not stored.{bitbucket && ' For Bitbucket, this is an API token with the scope read:repository:bitbucket, or an access token of the repository.'}</p>
-        <div><button className="primary" disabled={load.isPending}>Load</button></div>
-      </form>
+        <div><button className="primary">Load</button></div>
+      </form>}
       <ErrorText error={load.error} />
     </section>
   )
@@ -208,6 +207,7 @@ function Projects({ all, current }: { all: Workspace[]; current: Workspace | typ
         {(projects.data?.length ?? 0) > 1 && (pair.length === 2 ? <a className="button primary" href={compareHref(pair[0]!, pair[1]!)}>Compare these two</a> : <span className="muted small">Tick two to compare them</span>)}
         {space && space.role !== 'view' && <button disabled={example.isPending} onClick={() => example.mutate()}>Try the example</button>}</div>
       <ErrorText error={projects.error ?? example.error} />
+      {projects.isPending && <Loading small text="Loading the projects" />}
       {projects.data?.length === 0 && <p className="empty">{!space ? 'Nobody has shared a project with everyone yet.' : space.role === 'view' ? 'Nothing here yet.' : 'Nothing here yet. The example has invented data and shows what the tool does.'}</p>}
       {!!projects.data?.length && (
         <table className="plain">
@@ -220,7 +220,7 @@ function Projects({ all, current }: { all: Workspace[]; current: Workspace | typ
                 <td className="muted">{from(p)}{!alone && p.added_by && ` by ${p.added_by}`}</td>
                 <td>{p.variants.map((v) => v.name).join(', ')}</td>
                 <td className="muted">{new Date(loaded(p)).toLocaleString()}</td>
-                <td className={p.status === 'failed' ? 'error-text' : ''}>{WORDS[p.status]}</td>
+                <td className={p.status === 'failed' ? 'error-text' : ''}>{p.status === 'working' ? <Loading small now text={WORDS.working} /> : WORDS[p.status]}</td>
                 <td className="right actions">{(!local || all.length > 1) && <button className="quiet" onClick={() => setSharing(p.id)}>{local ? 'Move' : p.role === 'view' ? 'Share' : 'Share or move'}</button>}{p.role !== 'view' && <button className="quiet" onClick={() => setDeleting(p)}>Delete</button>}</td>
               </tr>
             ))}

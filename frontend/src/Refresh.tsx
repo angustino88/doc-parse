@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { call, type Project, send } from './api'
 import { batches, choose, fromInput, isArchive, type Picked } from './files'
 import { canKeep, filesOf, pickFolder, recall, remember } from './local'
+import { Loading } from './Muncher'
 import { href } from './route'
 import { align, changes, type Stored } from './sync'
 import { Dialog, message, plural } from './ui'
@@ -103,7 +104,8 @@ export function Refresh({ project, variant }: { project: Project; variant?: stri
     <>
       <button className="quiet" disabled={!!step || project.status === 'working'} onClick={() => void refresh()}
         title="Loads what changed in the folder on this PC. The first time, or if the browser cannot remember it, it asks for the folder.">↻ Refresh</button>
-      <span className={`refresh-says small${said?.bad ? ' bad' : ''}`} role="status">{step ? `${step}…` : said?.text}{!step && said?.changes && <> <a href={said.changes} onClick={() => setSaid(null)}>What changed</a></>}</span>
+      {step && <Loading small now text={step} />}
+      <span className={`refresh-says small${said?.bad ? ' bad' : ''}`} role="status">{!step && said?.text}{!step && said?.changes && <> <a href={said.changes} onClick={() => setSaid(null)}>What changed</a></>}</span>
       <input ref={input} type="file" hidden aria-label="Folder to refresh from" {...{ webkitdirectory: '' }}
         onChange={(e) => { const files = fromInput(e.target.files ?? []); e.target.value = ''; if (files.length) void run(async () => files) }} />
       {other && createPortal( // the top bar has its own colors

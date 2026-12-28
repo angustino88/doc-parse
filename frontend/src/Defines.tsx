@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { call, type Index, type Macro, type Page, search } from './api'
+import { Loading } from './Muncher'
 import { go, href, type Route } from './route'
 import { ErrorText, fileName, number, SearchField } from './ui'
 
@@ -43,7 +44,8 @@ export function Defines({ path, route, data, show }: { path: string; route: Rout
         <span className="muted">{total > STEP ? `${number(offset + 1)} to ${number(Math.min(total, offset + STEP))} of ${number(total)}` : number(total)}</span>
       </div>
       <ErrorText error={found.error} />
-      <table className="plain">
+      {found.isPending && <Loading text="Loading the defines" />}
+      <table className="plain" hidden={!found.data}>
         <thead><tr><th>Module</th><th>Name</th><th>Value</th><th>Written</th><th>Comment</th><th>File</th></tr></thead>
         <tbody>{found.data?.rows.map((m, i) => (
           <tr key={i}>

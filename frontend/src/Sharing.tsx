@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { type AccessRequest, ApiError, call, type Member, type Person, type Project, type Role, search, type Workspace } from './api'
 import { useAlone, useMe } from './Login'
+import { Loading } from './Muncher'
 import { href } from './route'
 import { EVERYONE, joinAddress, linkTo, placeAddress, remember } from './spaces'
 import { Dialog, ErrorText, plural, Popup } from './ui'
@@ -278,7 +279,7 @@ export function JoinSpace({ id, link }: { id: string; link: string }) {
   const asked = useRef(false)
   useEffect(() => { if (!asked.current) { asked.current = true; mutate() } }, [mutate])
   if (join.error instanceof ApiError && join.error.status === 404) return <NoAccess what="this workspace" of={{ workspace_id: id }} />
-  return <main className="center">{join.error ? <><ErrorText error={join.error} /><a href="#/">All projects</a></> : <p>Opening the workspace…</p>}</main>
+  return join.error ? <main className="center"><ErrorText error={join.error} /><a href="#/">All projects</a></main> : <Loading text="Opening the workspace" />
 }
 
 /** What others ask the owner of a workspace. */

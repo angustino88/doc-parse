@@ -2,9 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { type Cell, call, type Index, type Page, type Places, type Related, type Row, search, type Table } from './api'
 import { hex, shown, titleOf } from './cells'
+import { Loading } from './Muncher'
 import { href, type Route, tableHref } from './route'
 import { type Fact, type From, ownName, topicsOf, type Topic } from './topics'
-import { Arrow, Breakable, ErrorText, fileName, number, plural } from './ui'
+import { Arrow, Breakable, CopyButton, ErrorText, fileName, number, plural, TextLink } from './ui'
 
 type Show = (place: { file: string; line: number }) => void
 interface Props { path: string; route: Route; data: Index; table: Table; position: number; show: Show }
@@ -20,7 +21,7 @@ export function ObjectView({ path, route, data, table, position, show }: Props) 
   const row = found.data?.rows[0]
   const page = useMemo(() => row && topicsOf(table, row), [table, row])
   if (found.error) return <ErrorText error={found.error} />
-  if (!row) return found.data ? <p className="empty">This object is not in this variant.</p> : null
+  if (!row) return found.data ? <p className="empty">This object is not in this variant.</p> : <Loading text="Opening the object" />
   // What only this object has comes first, then what it shares with others
   const groups = table.groups.map((group, i) => ({ group, i, origin: row.o?.[i] })).filter(({ i }) => i > 0)
   const there = groups.filter(({ origin }) => origin).sort((a, b) => Number(b.group.own) - Number(a.group.own))
@@ -34,6 +35,7 @@ export function ObjectView({ path, route, data, table, position, show }: Props) 
       <div className="tools">
         <a className="back" href={href(route.project, route.variant, 'table', { id: table.id, q: route.query.get('q') ?? '' })}><Arrow back />{table.title}</a>
         <span className="spacer" />
+        <a className="button" href={href(route.project, route.variant, 'graph', { id: table.id, row: position })}>Graph</a>
         <a className="button" href={href(route.project, route.variant, 'pair', { id: table.id, row: position })}>Compare with…</a>
         {step(-1, 'Previous')}{step(1, 'Next')}
       </div>
@@ -82,7 +84,7 @@ export function Top({ facts, route }: { facts: Fact[]; route: Route }) {
         return (
           <div key={label}>
             <dt>{label}</dt>
-            <dd title={more ? `${text} = ${more}` : text}>{cell.to ? <a href={tableHref(route, cell.to[0], cell.to[1])}><Breakable text={brief} /></a> : <Breakable text={brief} />}</dd>
+            <dd title={more ? `${text} = ${more}` : text}>{cell.to ? <TextLink to={tableHref(route, cell.to[0], cell.to[1])}><Breakable text={brief} /></TextLink> : <Breakable text={brief} />}</dd>
           </div>
         )
       })}
@@ -139,13 +141,14 @@ export function CellText({ cell, route, data, brief }: { cell: Cell; route: Rout
     const some = all ? cell.links : cell.links.slice(0, FEW)
     return (
       <>
-        <ul className="names">{some.map(([name, table, row], i) => <li key={i}>{table ? <a href={tableHref(route, table, row)}><Breakable text={name} /></a> : name}</li>)}</ul>
+        <ul className="names">{some.map(([name, table, row], i) => <li key={i}>{table ? <TextLink to={tableHref(route, table, row)}><Breakable text={name} /></TextLink> : name}</li>)}</ul>
         {some.length < cell.links.length && <button className="link" onClick={() => setAll(true)}>and {number(cell.links.length - FEW)} more</button>}
+        {cell.links.length > 1 && <CopyButton className="link copy" text={cell.links.map(([name]) => name).join('\n')} label={`Copy all ${number(cell.links.length)}`} />}
       </>
     )
   }
   const { text, more } = shown(cell)
-  if (cell.to && cell.t === 'text') return <a href={tableHref(route, cell.to[0], cell.to[1])}><Breakable text={text} /></a>
+  if (cell.to && cell.t === 'text') return <TextLink to={tableHref(route, cell.to[0], cell.to[1])}><Breakable text={text} /></TextLink>
   const other = hex(cell.v)
   if (brief && !cell.to && (cell.t === 'int' || cell.t === 'expression')) {
     return <span title={[more, other].filter((form) => form && form.toLowerCase() !== text.toLowerCase()).join(' = ') || undefined}>{text}</span>
@@ -166,7 +169,7 @@ export function Connections({ path, route, data, table, position, show }: Props)
     staleTime: Infinity,
   })
   if (found.error) return <ErrorText error={found.error} />
-  if (!found.data) return null
+  if (!found.data) return <Loading small text="Following the links" />
   const { objects, used, used_total } = found.data
   return (
     <>
@@ -211,7 +214,7 @@ function InFiles({ path, table, position, show }: { path: string; table: Table; 
     <section className="connections">
       <h2>The name in all files</h2>
       {!wanted && <p><button onClick={() => setWanted(true)}>Find it in all files</button></p>}
-      {wanted && found.isPending && <p className="muted">Reading the files…</p>}
+      {wanted && found.isPending && <Loading small text="Reading all files" />}
       <ErrorText error={found.error} />
       {found.data && (
         <>

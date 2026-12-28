@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { call, type Project } from './api'
+import { Loading } from './Muncher'
 import { useAll } from './Other'
 import { href } from './route'
 import { Dialog, ErrorText, plural } from './ui'
@@ -30,6 +31,7 @@ function List({ project, variant, onClose }: { project: Project; variant?: strin
   return (
     <Dialog wide title={`Versions of “${project.name}”`} onClose={onClose}>
       <ErrorText error={all.error ?? keep.error} />
+      {all.isPending && <Loading small text="Loading the versions" />}
       <table className="plain">
         <thead><tr><th>Version</th><th>Loaded</th><th>New in it</th><th title="It stays, also when there are many newer ones">Keep</th><th /></tr></thead>
         <tbody>

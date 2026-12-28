@@ -4,6 +4,7 @@ import { type ChangedFile, type ChangedFiles, call, type DiffLine, type FileDiff
 import { CodeText } from './Code'
 import type { Sides } from './Compare'
 import { changedParts, type Range } from './highlight'
+import { Loading } from './Muncher'
 import { type Reviews, Verdict } from './reviews'
 import { go, href, tableHref } from './route'
 import { type State, WORDS } from './said'
@@ -32,7 +33,7 @@ export function Files({ sides, reviews }: { sides: Sides; reviews: Reviews }) {
   const [reports, setReports] = useChoice('diff-reports', false)
   const [words, setWords] = useState('')
   const state = (f: ChangedFile): State => reviews.of('files', entry(f))?.state ?? ''
-  if (!found.data) return found.error ? <ErrorText error={found.error} /> : <p className="muted">Comparing the files…</p>
+  if (!found.data) return found.error ? <ErrorText error={found.error} /> : <Loading text="Comparing the files" />
   const size = (f: ChangedFile) => (code ? f.code : f.all)
   const known = found.data.files.filter((f) => reports || !f.report)
   const left = found.data.files.length - known.length
@@ -110,7 +111,7 @@ function Diff({ sides, file, code, review }: { sides: Sides; file: ChangedFile; 
         {review}
       </header>
       <ErrorText error={found.error} />
-      {found.isPending && <p className="empty">Comparing…</p>}
+      {found.isPending && <Loading text={`Comparing ${file.name.slice(file.name.lastIndexOf('/') + 1)}`} />}
       <div className={`diff-code${split ? ' two' : ''}`}>
         {pages.map((page, p) => page.hunks.map((lines, h) => {
           const first = lines[0]!
@@ -125,7 +126,7 @@ function Diff({ sides, file, code, review }: { sides: Sides; file: ChangedFile; 
           )
         }))}
       </div>
-      {found.hasNextPage && <p className="more"><button disabled={found.isFetchingNextPage} onClick={() => void found.fetchNextPage()}>Show more changes</button></p>}
+      {found.isFetchingNextPage ? <Loading small text="Comparing more of it" /> : found.hasNextPage && <p className="more"><button onClick={() => void found.fetchNextPage()}>Show more changes</button></p>}
     </section>
   )
 }

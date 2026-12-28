@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { type Changed, call, type Index, type Page, type Project, type Row, search, type Table, type Variant, variantPath } from './api'
+import { Loading } from './Muncher'
 import { CellText, Sources } from './ObjectView'
 import { PairCode } from './PairCode'
 import { ChooseOther, inOrder, isBefore, useOther } from './Other'
@@ -49,7 +50,7 @@ export function PairView({ path, route, data, table, project, variant, position,
   useEffect(() => { if (elsewhere && to === null && found !== undefined) choose({ to: found }) })
 
   if (one.error || other.error) return <ErrorText error={one.error ?? other.error} />
-  if (!a || !other.loaded) return one.data && !a ? <p className="empty">This object is not in this variant.</p> : null
+  if (!a || !other.loaded) return one.data && !a ? <p className="empty">This object is not in this variant.</p> : <Loading text="Opening the object" />
   // From an earlier version to a later one, as in the list of changes
   const older = isBefore(other.project, project)
   const otherRoute: Route = { ...route, project: other.project?.id, variant: other.variant?.id }
@@ -65,6 +66,7 @@ export function PairView({ path, route, data, table, project, variant, position,
         </div>
       </div>
       <ErrorText error={two.error ?? index.error} />
+      {to !== null && !b && two.isFetching && <Loading small text="Opening the other one" />}
       {b && elsewhere && other.project && other.variant && (
         <PairReview kind={table.id} {...(older
           ? { from: { project: other.project.id, variant: other.variant.id, row: b }, to: { project: project.id, variant: variant.id, row: a } }
