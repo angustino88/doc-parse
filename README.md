@@ -100,8 +100,8 @@ them, for example one for each team. The name of the workspace on the first page
 - **A repository on GitHub**: its address, and a branch, tag or commit if it is not the default branch.
   A private one needs a token that can read its contents. For GitHub Enterprise, add the server to `GITHUB_HOSTS`.
   The address can also be the link of a folder, as the browser shows it on GitHub: `https://github.com/owner/name/tree/main/Demo/bsw`.
-  With a folder, only this folder and the headers around it are unpacked and count for the [limits](#limits). GitHub
-  still sends the whole repository, which can have at most 1 GB as a ZIP file.
+  Only the files that are needed are loaded, so the rest of the repository can be as large as it wants. With a folder,
+  these are the files in it, `inc` and `cfg` next to `gen`, and all headers that belong to no other variant.
 
 **When the files on your PC change**, click **Refresh** at the top of the project. Nothing has to be deleted or
 uploaded again: only the files that are different are sent, and only the variants that use them are read again.
@@ -272,7 +272,7 @@ backup needs both.
 
 ## Develop
 
-`backend` is FastAPI with Python 3.14, `frontend` is React with Vite. Each project
+`backend` is FastAPI with Python 3.14 and needs git, `frontend` is React with Vite. Each project
 is a folder, and the reading runs in processes of its own. People, workspaces and who can open what are in a small
 SQLite database.
 
@@ -311,7 +311,8 @@ Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` 
 | `reviews.py` | What people say about the differences |
 | `export/` | Excel, Word and JSON, and the report of a comparison |
 | `cli.py` | The command line |
-| `intake.py`, `github.py` | Uploads and downloads, with their limits |
+| `intake.py` | Uploads, with their limits |
+| `github.py`, `git.py` | Loads the files that are needed from GitHub, with git |
 | `projects.py`, `main.py` | Projects and the API |
 | `refresh.py`, `versions.py` | New files for a project, and its versions from before |
 | `sample.py` | The invented example, which the tests use too |

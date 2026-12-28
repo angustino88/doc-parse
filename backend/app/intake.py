@@ -41,17 +41,22 @@ class Store:
     def __init__(self, root: Path, files: int = 0, size: int = 0, below: str = ""):
         self.root, self.files, self.size, self.below = root, files, size, below
 
-    def add(self, name: str, source: IO[bytes], strip: bool = False) -> bool:
-        """False: the file is of no use, and was left out."""
+    def takes(self, name: str) -> bool:
         path = safe_path(name)
-        if path and strip:
-            path = path.partition("/")[2]
-        if not path or not is_useful(path) or not is_needed(path, self.below):
+        return bool(path) and is_useful(path) and is_needed(path, self.below)
+
+    def check_count(self, files: int) -> None:
+        if files > (most := get_settings().max_files):
+            raise ToolError(f"There are more than {most:,} files.", 413)
+
+    def add(self, name: str, source: IO[bytes]) -> bool:
+        """False: the file is of no use, and was left out."""
+        if not self.takes(name):
             return False
+        path = safe_path(name)
         settings = get_settings()
         self.files += 1
-        if self.files > settings.max_files:
-            raise ToolError(f"There are more than {settings.max_files:,} files.", 413)
+        self.check_count(self.files)
         target = self.root / path
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -76,9 +81,7 @@ def unpack(
     name: str,
     store: Store,
     progress: Callable[[float], None] = lambda _part: None,
-    strip: bool = False,
 ) -> None:
-    """`strip` leaves out the outermost folder, which GitHub adds."""
     try:
         if name.lower().endswith(".zip"):
             with zipfile.ZipFile(archive) as opened:
@@ -91,13 +94,13 @@ def unpack(
                     if info.flag_bits & 1:
                         raise ToolError(f"{name} needs a password. Upload it without one.")
                     with opened.open(info) as source:
-                        store.add(info.filename, source, strip)
+                        store.add(info.filename, source)
         else:
             with tarfile.open(archive) as opened:
                 for member in opened:  # only plain files: no links, no devices
                     if member.isfile() and (source := opened.extractfile(member)):
                         with source:
-                            store.add(member.name, source, strip)
+                            store.add(member.name, source)
     except NotImplementedError:
         raise ToolError(
             f"{name} is packed in a way that cannot be read here. Pack it as a normal ZIP file."

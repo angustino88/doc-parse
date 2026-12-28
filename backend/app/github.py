@@ -1,16 +1,19 @@
 """Loads the source code of a repository from GitHub, or from GitHub Enterprise."""
 
 import re
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import unquote, urlsplit
 
 import httpx
 
 from app import tls
 from app.config import get_settings
 from app.errors import ToolError
+from app.git import Git, GitError, explain
+from app.intake import Store
 
 _NAME = re.compile(r"[A-Za-z0-9._-]+$")
 
@@ -86,81 +89,68 @@ def client(token: str) -> httpx.Client:
     return httpx.Client(headers=headers, timeout=60, verify=tls.context(), follow_redirects=False)
 
 
-def _refused(status: int, token: str) -> ToolError:
-    if status == 401:
-        return ToolError("GitHub does not accept the token. It may have expired.")
-    if status in (403, 429):
-        return ToolError("GitHub refused this: too many requests, or the token may not do it.")
-    if status == 404 and not token:
-        return ToolError("There is no such repository, or it is private and needs a token.")
-    if status == 404:
-        return ToolError("There is no such repository or branch, or the token cannot see it.")
-    return ToolError(f"GitHub answered with an error ({status}). Try it again later.")
-
-
-def resolve(http: httpx.Client, source: Repository, ref: str, token: str) -> tuple[str, str, str]:
-    """Branch, commit, and the folder from the address."""
-    if ref:
-        tries = [(ref, "")]
-        if _starts_with(source.rest, ref):
-            tries = [(ref, source.rest[len(ref) :].strip("/"))]
-    elif source.rest:
-        # In /tree/feature/x/gen, only GitHub knows where the name of the branch ends
-        parts = source.rest.split("/")
-        tries = [("/".join(parts[:i]), "/".join(parts[i:])) for i in range(1, len(parts) + 1)][:8]
-    else:
-        tries = [("HEAD", "")]
-    status = 404
-    for name, folder in tries:
-        answer = http.get(f"{source.api}/commits/{quote(name, safe='')}")
-        if answer.status_code == 200:
-            return name, answer.json()["sha"], folder
-        status = answer.status_code
-        if status in (401, 403, 429) or status >= 500:
-            break
-    if status == 409:
-        raise ToolError("This repository is empty.")
-    if status == 422:
-        raise ToolError(f"There is no branch, tag or commit “{ref or source.rest}”.")
-    raise _refused(status, token)
-
-
-def download(
-    source: Repository, ref: str, token: str, target: Path, progress: Callable[[int], None]
-) -> tuple[str, str, str]:
-    """Writes the ZIP file with all of the source code, and says which commit it is."""
-    allowed = {urlsplit(source.api).hostname, source.host, f"codeload.{source.host}"}
+def _short(source: Repository, commit: str, token: str) -> str | None:
+    """The whole number of a commit. Only the API knows it, git takes no short ones."""
     try:
         with client(token) as http:
-            name, commit, folder = resolve(http, source, ref, token)
-            address = f"{source.api}/zipball/{commit}"
-            for _ in range(5):
-                host = urlsplit(address).hostname
-                if host not in allowed or urlsplit(address).scheme != "https":
-                    raise ToolError("GitHub sent an address that is not its own.")
-                request = http.build_request("GET", address)
-                if host != urlsplit(source.api).hostname:
-                    request.headers.pop("Authorization", None)  # the address has its own key
-                answer = http.send(request, stream=True)
-                try:
-                    if answer.is_redirect:
-                        address = str(answer.url.join(answer.headers["location"]))
-                        continue
-                    if answer.status_code != 200:
-                        raise _refused(answer.status_code, token)
-                    size = 0
-                    with target.open("wb") as out:
-                        for block in answer.iter_bytes(1 << 20):
-                            size += len(block)
-                            if size > get_settings().max_upload_bytes:
-                                raise ToolError("This repository is too large.", 413)
-                            out.write(block)
-                            progress(size)
-                    return name, commit, folder
-                finally:
-                    answer.close()
-            raise ToolError("GitHub redirects in a circle.")
-    except httpx.TimeoutException:
-        raise ToolError(f"{source.host} did not answer in time.") from None
+            answer = http.get(f"{source.api}/commits/{commit}")
     except httpx.HTTPError as exc:
         raise ToolError(f"{source.host} cannot be reached: {exc}") from None
+    if answer.status_code in (403, 429):
+        raise ToolError("GitHub refused this: too many requests. Use the whole commit ID.")
+    return answer.json()["sha"] if answer.status_code == 200 else None
+
+
+def resolve(
+    refs: dict[str, str], source: Repository, ref: str, short: Callable[[str], str | None]
+) -> tuple[str, str, str]:
+    """Branch, commit, and the folder from the address."""
+    if not refs:
+        raise ToolError("This repository is empty.")
+    if ref:
+        rest = source.rest[len(ref) :].strip("/") if _starts_with(source.rest, ref) else ""
+        tries = [(ref, rest)]
+    elif source.rest:
+        # In /tree/feature/x/gen, only the names of the branches say where this one ends
+        parts = source.rest.split("/")
+        tries = [("/".join(parts[:i]), "/".join(parts[i:])) for i in range(1, len(parts) + 1)]
+    else:
+        tries = [("HEAD", "")]
+    for name, folder in tries:
+        for full in (f"refs/heads/{name}", f"refs/tags/{name}", name):
+            if full in refs:
+                return name, refs[full], folder
+    name, folder = tries[0]
+    if re.fullmatch(r"[0-9a-f]{40}", name):
+        return name, name, folder
+    if re.fullmatch(r"[0-9a-f]{7,39}", name) and (commit := short(name)):
+        return name, commit, folder
+    raise ToolError(f"There is no branch, tag or commit “{ref or source.rest or name}”.")
+
+
+def load(
+    source: Repository, ref: str, folder: str, token: str,
+    work: Path, target: Path, progress: Callable[[int], None],
+) -> tuple[Store, str, str, str]:  # fmt: skip
+    """Writes the files that are needed to `target`, and says which branch, commit and folder it is.
+
+    Only these files are loaded, so it does not matter how large the rest of the repository is.
+    """
+    shutil.rmtree(work, ignore_errors=True)  # from before the server was started again
+    work.mkdir()
+    try:
+        git = Git(f"https://{source.host}/{source.owner}/{source.name}.git", token, work, progress)
+        name, commit, below = resolve(
+            git.refs(), source, ref, lambda number: _short(source, number, token)
+        )
+        store = Store(target, below=folder or below)
+        files = [(path, number) for path, number in git.files(commit) if store.takes(path)]
+        store.check_count(len(files))
+        git.load(number for _, number in files)
+        for (path, _), content in zip(files, git.read([number for _, number in files])):
+            store.add(path, content)
+        return store, name, commit, store.below
+    except GitError as error:
+        raise explain(str(error), source.host, token) from None
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
