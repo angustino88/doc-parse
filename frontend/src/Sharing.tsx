@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { type AccessRequest, ApiError, call, type Member, type Person, type Project, type Role, search, type Workspace } from './api'
-import { useMe } from './Login'
+import { useAlone, useMe } from './Login'
 import { href } from './route'
 import { EVERYONE, joinAddress, linkTo, placeAddress, remember } from './spaces'
 import { Dialog, ErrorText, plural, Popup } from './ui'
@@ -26,6 +26,7 @@ export function SpaceMenu({ all, current }: { all: Workspace[]; current: Workspa
   const [open, setOpen] = useState(false)
   const [everything, setEverything] = useState(false)
   const admin = useMe().data?.admin
+  const local = useAlone()
   const others = useQuery({ queryKey: ['workspaces', '', 'everything'], queryFn: () => call<Workspace[]>('/workspaces?everything=true'), enabled: open && everything })
   const close = () => setOpen(false)
   const news = all.filter((w) => w.is_new && w !== current)
@@ -52,9 +53,9 @@ export function SpaceMenu({ all, current }: { all: Workspace[]; current: Workspa
         <h3>My workspaces</h3>
         <ul>{own.map(row)}</ul>
         {shared.length > 0 && <><h3>Shared with me</h3><ul>{shared.map(row)}</ul></>}
-        {asAdmin.length > 0 && <><h3>Open as an administrator</h3><ul>{asAdmin.map(row)}</ul></>}
+        {asAdmin.length > 0 && <><h3>{local ? 'Of people who signed in' : 'Open as an administrator'}</h3><ul>{asAdmin.map(row)}</ul></>}
         <ErrorText error={others.error} />
-        <ul className="apart"><li><a href={placeAddress(EVERYONE)} aria-current={current === EVERYONE || undefined} onClick={close}>Shared with everyone</a></li></ul>
+        {!local && <ul className="apart"><li><a href={placeAddress(EVERYONE)} aria-current={current === EVERYONE || undefined} onClick={close}>Shared with everyone</a></li></ul>}
         {admin && !everything && <button className="quiet" onClick={() => setEverything(true)}>Show the workspaces of all people</button>}
         <NewSpace done={close} />
       </nav>
@@ -71,7 +72,7 @@ function NewSpace({ done }: { done: () => void }) {
   })
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate() }}>
-      <div className="line"><input aria-label="Name of the new workspace" placeholder="New workspace, for example a team" maxLength={80} value={name} onChange={(e) => { setName(e.target.value); create.reset() }} />
+      <div className="line"><input aria-label="Name of the new workspace" placeholder={useAlone() ? 'New workspace' : 'New workspace, for example a team'} maxLength={80} value={name} onChange={(e) => { setName(e.target.value); create.reset() }} />
         <button disabled={!name.trim() || create.isPending}>Create</button></div>
       <ErrorText error={create.error} />
     </form>
@@ -91,6 +92,7 @@ const Rights = ({ label, edit, disabled, set }: { label: string; edit: boolean; 
 export function SpaceDialog({ space, onClose }: { space: Workspace; onClose: () => void }) {
   const refresh = useRefreshAll()
   const me = useMe().data
+  const local = useAlone()
   const mine = space.role === 'owner' // as the owner or as an administrator
   const base = `/workspaces/${space.id}`
   const [name, setName] = useState(space.name)
@@ -118,8 +120,8 @@ export function SpaceDialog({ space, onClose }: { space: Workspace; onClose: () 
           <button disabled={!name.trim() || name === space.name || rename.isPending}>Rename</button>
         </form>
       )}
-      <h3>Who can open it</h3>
-      <ul className="people">
+      {!local && <h3>Who can open it</h3>}
+      {!local && <ul className="people">
         <li><span className="who">{space.owner}{space.mine && ' (you)'}</span><span className="muted">Owner</span></li>
         {members.data?.map((x) => (
           <li key={x.user_id}>
@@ -130,8 +132,8 @@ export function SpaceDialog({ space, onClose }: { space: Workspace; onClose: () 
             ) : <span className="muted">{x.can_edit ? 'Can edit' : 'Can view'}</span>}
           </li>
         ))}
-      </ul>
-      {mine && (
+      </ul>}
+      {mine && !local && (
         <>
           <form className="line" onSubmit={(e) => { e.preventDefault(); if (text) add(text) }}>
             <input aria-label="Name of the person" placeholder="Name or user name of a person" autoComplete="off" value={username} onChange={(e) => { setUsername(e.target.value); share.reset() }} />
@@ -147,11 +149,11 @@ export function SpaceDialog({ space, onClose }: { space: Workspace; onClose: () 
         </>
       )}
       <ErrorText error={rename.error ?? share.error ?? remove.error ?? members.error} />
-      <SpaceLink space={space} mine={mine} refresh={refresh} />
+      {!local && <SpaceLink space={space} mine={mine} refresh={refresh} />}
       {me?.admin && <NewOwner space={space} done={onClose} />}
       {!(mine && space.first) && (ending ? (
         <div className="ending">
-          <p>{mine ? `“${space.name}” is deleted for everybody, with ${plural(space.projects, 'project')} and their versions and reviews. This cannot be undone.` : `Only ${space.owner} can let you in again.`}</p>
+          <p>{mine ? `“${space.name}” is deleted${local ? '' : ' for everybody'}, with ${plural(space.projects, 'project')} and their versions and reviews. This cannot be undone.` : `Only ${space.owner} can let you in again.`}</p>
           <ErrorText error={end.error} />
           <div className="buttons"><button className="danger" disabled={end.isPending} onClick={() => end.mutate()}>{mine ? 'Delete everything in it' : 'Leave'}</button><button onClick={() => setEnding(false)}>{mine ? 'Keep it' : 'Stay'}</button></div>
         </div>
@@ -226,10 +228,11 @@ export function ProjectDialog({ project, all, onClose }: { project: Project; all
   const move = useMutation({ mutationFn: (workspace: string) => call(`${base}/workspace`, 'PUT', { workspace }), onSuccess: () => { onClose(); return refresh() } })
   const own = all.find((w) => w.id === project.workspace)
   const targets = all.filter((w) => w.role !== 'view')
+  const local = useAlone()
   return (
-    <Dialog title={`Share “${project.name}”`} onClose={onClose}>
-      <div className="line"><CopyLink link={linkTo(href(project.id))} /><span className="muted small">{project.shared ? 'It opens for everybody who signs in.' : `It opens for the people of ${own ? `“${own.name}”` : 'its workspace'}. Others can ask for access.`}</span></div>
-      {project.role === 'owner' && <label className="check"><input type="checkbox" checked={project.shared} disabled={share.isPending} onChange={(e) => share.mutate(e.target.checked)} />Everybody who signs in here can view it</label>}
+    <Dialog title={`${local ? 'Move' : 'Share'} “${project.name}”`} onClose={onClose}>
+      {!local && <div className="line"><CopyLink link={linkTo(href(project.id))} /><span className="muted small">{project.shared ? 'It opens for everybody who signs in.' : `It opens for the people of ${own ? `“${own.name}”` : 'its workspace'}. Others can ask for access.`}</span></div>}
+      {!local && project.role === 'owner' && <label className="check"><input type="checkbox" checked={project.shared} disabled={share.isPending} onChange={(e) => share.mutate(e.target.checked)} />Everybody who signs in here can view it</label>}
       {project.role !== 'view' && targets.length > 1 && (
         <label className="line">Workspace
           <select value={project.workspace ?? ''} disabled={move.isPending} onChange={(e) => move.mutate(e.target.value)}>
@@ -237,7 +240,7 @@ export function ProjectDialog({ project, all, onClose }: { project: Project; all
           </select>
         </label>
       )}
-      <p className="muted small">To share it with chosen people, share its workspace, or move it to a workspace that they can open.</p>
+      {!local && <p className="muted small">To share it with chosen people, share its workspace, or move it to a workspace that they can open.</p>}
       <ErrorText error={share.error ?? move.error} />
     </Dialog>
   )
@@ -248,6 +251,7 @@ export function ProjectDialog({ project, all, onClose }: { project: Project; all
 /** Somebody has a link, but cannot open what it leads to. The page that shows this looks again by itself. */
 export function NoAccess({ what, of }: { what: string; of: { workspace_id: string } | { project_id: string } }) {
   const ask = useMutation({ mutationFn: () => call('/access-requests', 'POST', of) })
+  if (useAlone()) return <main className="center"><h1>There is nothing here</h1><p>What this address leads to does not exist any more.</p><a className="button" href="#/">All projects</a></main>
   return (
     <main className="center">
       <h1>You cannot open {what}</h1>

@@ -42,14 +42,21 @@ jobs:
   images:
     runs-on: ubuntu-latest
     env:
-      AAD_TENANT_ID: 00000000-0000-0000-0000-000000000001
-      AAD_CLIENT_ID: 00000000-0000-0000-0000-000000000002
-      COMPOSE_FILE: docker-compose.yml:infra/test-login.yml # a stand-in for Microsoft
+      LOGIN: none
     steps:
       - uses: actions/checkout@v4
-      - name: Start everything and wait until it is healthy
+      - name: Start everything without a login, and wait until it is healthy
         run: docker compose up --build --detach --wait --wait-timeout 300
       - name: Read the example, and download the documents
-        run: infra/smoke-test.sh http://localhost:8090 http://localhost:8765
+        run: infra/smoke-test.sh http://localhost:8090
+      - name: The same with the login, and a stand-in for Microsoft
+        run: |
+          docker compose up --build --detach --wait --wait-timeout 300
+          infra/smoke-test.sh http://localhost:8090 http://localhost:8765
+        env:
+          LOGIN: microsoft
+          AAD_TENANT_ID: 00000000-0000-0000-0000-000000000001
+          AAD_CLIENT_ID: 00000000-0000-0000-0000-000000000002
+          COMPOSE_FILE: docker-compose.yml:infra/test-login.yml
       - if: failure()
         run: docker compose logs --tail 80

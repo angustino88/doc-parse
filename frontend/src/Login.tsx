@@ -6,6 +6,8 @@ import { ErrorText, Popup, ThemeButton } from './ui'
 
 const ME = { queryKey: ['me'], queryFn: () => call<User>('/auth/me'), staleTime: Infinity, retry: false }
 export const useMe = () => useQuery(ME)
+/** Without a login there is nobody to share with. */
+export const useAlone = () => !!useMe().data?.local
 
 /** Shows the tool only to people who have signed in. */
 export function LoginGate({ children }: { children: ReactNode }) {
@@ -48,7 +50,7 @@ export function Account() {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const user = useMe().data
-  if (!user) return null
+  if (!user || user.local) return null
   const signOut = async () => {
     try {
       await call('/auth/logout', 'POST')

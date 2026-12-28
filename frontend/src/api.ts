@@ -17,7 +17,8 @@ export interface Project {
   workspace: string | null; role: Role; shared: boolean; added_by: string
 }
 export type Role = 'view' | 'edit' | 'owner'
-export interface User { id: string; name: string; username: string; admin: boolean }
+/** `local`: there is no login, and one person has everything. */
+export interface User { id: string; name: string; username: string; admin: boolean; local: boolean }
 export interface LoginConfig { authority: string; client_id: string }
 /** `first`: the one that its owner always has. The key of the link is only there for the owner. */
 export interface Workspace {

@@ -14,6 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import (
     access,
+    auth,
     browse,
     compare,
     diff,
@@ -46,12 +47,18 @@ REPORTS = {"xlsx": changes.write_excel, "docx": changes.write_word}
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    get_settings().check_login()
+    settings = get_settings()
+    settings.check_login()
+    local = auth.LOCAL if settings.login == "none" else None
+    if local:
+        logging.warning("LOGIN=none: everybody who can reach this server can do everything in it.")
     tls.context()  # a company certificate that cannot be used is better noticed now than at a login
     store.prepare()
     projects.root().mkdir(parents=True, exist_ok=True)
     with closing(store.connect()) as db:
-        workspaces.match_folders(db)
+        if local:
+            auth.add_local(db)
+        workspaces.match_folders(db, local)
     app.state.work = projects.Work()
     app.state.work.resume()
     yield

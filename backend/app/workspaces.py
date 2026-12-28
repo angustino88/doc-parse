@@ -8,7 +8,7 @@
 
 People get in when the owner adds them, when they open a link that the owner has switched on, or
 when they ask for it and the owner agrees. Administrators, named in ADMINS, can do in every
-workspace what its owner can do.
+workspace what its owner can do. Without a login, the local user is the owner of everything.
 
 A project that is shared with everyone can be viewed by all who sign in, whatever its workspace is.
 """
@@ -34,6 +34,7 @@ _RIGHTS = ("view", "edit", "owner")  # each one can do what those before it can 
 
 FIRST_NAME = "My workspace"
 ADOPTED_NAME = "From before the login"
+NO_TENANT = ""  # of the local user, whom nobody can share with
 MOST = 100  # per person
 MOST_MEMBERS = 200
 ASKED_FOR = 30 * 86_400  # seconds that a question for access stays
@@ -48,7 +49,11 @@ class Access:
 
     def __init__(self, db: Db, user: User):
         self.db, self.user = db, user
-        self.roles: dict[str, Role] = {
+        self.roles: dict[str, Role]
+        if user.local:
+            self.roles = {row["id"]: "owner" for row in db.execute("select id from workspaces")}
+            return
+        self.roles = {
             row["id"]: row["role"]
             for row in db.execute(
                 """select id, 'owner' as role from workspaces where owner_id = :user union all
@@ -153,14 +158,19 @@ def describe(db: Db, user: User, found: list[dict]) -> list[dict]:
     return result
 
 
-def match_folders(db: Db) -> None:
-    """Before the server answers: projects from before there was a login belong to nobody yet."""
+def match_folders(db: Db, local: User | None = None) -> None:
+    """Before the server answers: projects from before there was a login belong to nobody yet.
+    Without a login, the local user gets them."""
     there = {path.parent.name for path in projects.root().glob("*/project.json")}
     there = {id for id in there if not id.startswith(".")}
     with transaction(db):
         known = {row["id"] for row in db.execute("select id from projects")}
         db.executemany("delete from projects where id = ?", [(id,) for id in known - there])
         db.executemany("insert into projects (id) values (?)", [(id,) for id in there - known])
+        if local:
+            db.execute(
+                "update projects set workspace_id = ? where workspace_id is null", (local.id,)
+            )
         (count,) = db.execute("select count(*) from projects where workspace_id is null").fetchone()
     if count:
         log.warning(
@@ -315,8 +325,9 @@ def _person(db: Db, username: str) -> sqlite3.Row:
     username = username.strip()
     # A name can be given to another person later. The last one who signed in with it has it
     person = db.execute(
-        "select * from users where fold(username) = ? order by last_login_at desc limit 1",
-        (username.casefold(),),
+        """select * from users where fold(username) = ? and tenant_id != ?
+        order by last_login_at desc limit 1""",
+        (username.casefold(), NO_TENANT),
     ).fetchone()
     if person is None:
         raise ToolError(
@@ -364,10 +375,10 @@ def find_people(db: Db, user: User, text: str) -> list[dict]:
     if len(text) < 2:
         return []
     rows = db.execute(
-        """select name, username from users where id != :user
+        """select name, username from users where id != :user and tenant_id != :none
         and (instr(fold(name), :text) or instr(fold(username), :text))
         order by fold(name), id limit 8""",
-        {"user": user.id, "text": text},
+        {"user": user.id, "text": text, "none": NO_TENANT},
     )
     return [dict(row) for row in rows]
 

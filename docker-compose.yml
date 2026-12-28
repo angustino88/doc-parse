@@ -22,9 +22,9 @@ services:
       dockerfile: infra/backend.Dockerfile
     restart: unless-stopped
     environment:
-      # Everyone signs in with Microsoft. There is no mode without login.
-      AAD_TENANT_ID: ${AAD_TENANT_ID:?Set AAD_TENANT_ID in .env, see Login in README.md}
-      AAD_CLIENT_ID: ${AAD_CLIENT_ID:?Set AAD_CLIENT_ID in .env, see Login in README.md}
+      LOGIN: ${LOGIN:?Set LOGIN in .env to none for your own PC or to microsoft for a team, see Login in README.md}
+      AAD_TENANT_ID: ${AAD_TENANT_ID:-}
+      AAD_CLIENT_ID: ${AAD_CLIENT_ID:-}
       AAD_ALLOWED_DOMAINS: ${AAD_ALLOWED_DOMAINS:-[]}
       ADMINS: ${ADMINS:-[]}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-["localhost", "127.0.0.1"]}

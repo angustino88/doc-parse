@@ -3,6 +3,7 @@ import { type DragEvent, type FormEvent, useEffect, useRef, useState } from 'rea
 import { call, type Project, search, send, type Workspace } from './api'
 import { canKeep, filesOf, forget, pickFolder, remember as rememberFolder } from './local'
 import { ARCHIVES, batches, choose, fromDrop, fromInput, nameOf, type Picked } from './files'
+import { useAlone } from './Login'
 import { go, href } from './route'
 import { AccessRequests, NoAccess, ProjectDialog, SpaceDialog, SpaceMenu, useSpaces } from './Sharing'
 import { currentOf, EVERYONE, inSpace, remember, remembered } from './spaces'
@@ -15,6 +16,7 @@ export function Start({ at }: { at?: string }) {
   const client = useQueryClient()
   const chosen = at ?? remembered()
   const spaces = useSpaces(chosen)
+  const local = useAlone()
   const [sharing, setSharing] = useState(false)
   const all = spaces.data
   const current = all && currentOf(all, chosen)
@@ -38,7 +40,7 @@ export function Start({ at }: { at?: string }) {
       <div className="space-bar">
         <span className="muted">Workspace</span>
         <SpaceMenu all={all} current={current} />
-        {own && <button onClick={() => setSharing(true)}>{own.role === 'owner' ? 'Share' : 'People'}</button>}
+        {own && <button onClick={() => setSharing(true)}>{local ? 'Edit' : own.role === 'owner' ? 'Share' : 'People'}</button>}
         {own && !own.mine && <span className="muted small">of {own.owner}{own.role === 'view' && ', view only'}</span>}
       </div>
       {own && own.role !== 'view' && <div className="ways"><Upload key={own.id} space={own.id} /><GitHub space={own.id} /></div>}
@@ -176,6 +178,7 @@ const WORDS = { uploading: 'Upload not complete', working: 'Being read', ready: 
 
 function Projects({ all, current }: { all: Workspace[]; current: Workspace | typeof EVERYONE }) {
   const client = useQueryClient()
+  const local = useAlone()
   const space = current === EVERYONE ? null : current
   const alone = !!space?.mine && !space.members // then nobody has to say who uploaded something
   const projects = useQuery({
@@ -214,7 +217,7 @@ function Projects({ all, current }: { all: Workspace[]; current: Workspace | typ
                 <td>{p.variants.map((v) => v.name).join(', ')}</td>
                 <td className="muted">{new Date(loaded(p)).toLocaleString()}</td>
                 <td className={p.status === 'failed' ? 'error-text' : ''}>{WORDS[p.status]}</td>
-                <td className="right actions"><button className="quiet" onClick={() => setSharing(p.id)}>{p.role === 'view' ? 'Share' : 'Share or move'}</button>{p.role !== 'view' && <button className="quiet" onClick={() => setDeleting(p)}>Delete</button>}</td>
+                <td className="right actions">{(!local || all.length > 1) && <button className="quiet" onClick={() => setSharing(p.id)}>{local ? 'Move' : p.role === 'view' ? 'Share' : 'Share or move'}</button>}{p.role !== 'view' && <button className="quiet" onClick={() => setDeleting(p)}>Delete</button>}</td>
               </tr>
             ))}
           </tbody>
@@ -223,7 +226,7 @@ function Projects({ all, current }: { all: Workspace[]; current: Workspace | typ
       {shared && <ProjectDialog project={shared} all={all} onClose={() => setSharing('')} />}
       {deleting && (
         <Dialog title={`Delete “${deleting.name}”?`} onClose={() => setDeleting(null)}>
-          <p>The files, their earlier versions, and everything that was read from them are deleted for everybody who can open it.</p>
+          <p>The files, their earlier versions, and everything that was read from them are deleted{!local && ' for everybody who can open it'}.</p>
           <ErrorText error={remove.error} />
           <div className="buttons"><button className="danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting.id)}>Delete</button><button onClick={() => setDeleting(null)}>Keep it</button></div>
         </Dialog>

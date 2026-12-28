@@ -116,7 +116,10 @@ def login_config() -> dict:
 
 
 def _user(user: auth.User) -> dict:
-    return {"id": user.id, "name": user.name, "username": user.username, "admin": user.admin}
+    return {
+        "id": user.id, "name": user.name, "username": user.username, "admin": user.admin,
+        "local": user.local,
+    }  # fmt: skip
 
 
 @login_router.get("/me")

@@ -15,29 +15,39 @@ that they say about one event, one DTC, one CAN message, one signal or one NVRAM
 
 ## Start
 
-It needs Docker, and an app registration for the [login](#login):
+Docker is all it needs:
 
 ```bash
-cp .env.example .env      # set AAD_TENANT_ID and AAD_CLIENT_ID
+cp .env.example .env
 docker compose up --build -d
 ```
 
-Then open <http://localhost:8090> and sign in with Microsoft. **Try the example** shows the tool with invented data.
+Then open <http://localhost:8090>. This is without a login, for one person on the own PC. For a team, see
+[Login](#login). **Try the example** shows the tool with invented data.
 
 The other settings are optional, and `.env.example` describes each of them. Behind a company
 proxy, `HTTPS_PROXY` and `COMPANY_CA_FILE` are for the login and for loading from GitHub.
 
 ## Login
 
-Everyone signs in with Microsoft Entra ID (Azure AD), as in Meadas (meas-viewer). Without the two IDs, the server
-does not start.
+`LOGIN` in `.env` has to say which one it is:
+
+| | |
+|---|---|
+| `LOGIN=none` | **On your own PC.** Everybody who can reach the page can do everything, so leave `BIND_ADDRESS` as it is. Workspaces are there to sort projects, without anything about sharing |
+| `LOGIN=microsoft` | **For a team.** Everyone signs in with Microsoft Entra ID (Azure AD), as in Meadas (meas-viewer), and has own [workspaces](#workspaces-and-sharing) |
+
+The server does not start if the two IDs below are missing with `microsoft`, or are there with `none`. So a mistake
+does not open the server of a team.
+
+For `LOGIN=microsoft`:
 
 1. **App registration** in the Microsoft Entra admin center:
    - Account type: this organization only
    - Platform: **Single-page application**, redirect URI `http://localhost:8090/`, with the slash at the end. For a
      team, also `https://<your-server>/`
    - No client secret, and no API permissions beyond `openid` and `profile`
-2. **`.env`**: `AAD_TENANT_ID` is the directory (tenant) ID, and `AAD_CLIENT_ID` the application (client) ID.
+2. **`.env`**: `LOGIN=microsoft`, `AAD_TENANT_ID` is the directory (tenant) ID, and `AAD_CLIENT_ID` the application (client) ID.
 3. **For a team**, put the tool behind a proxy with HTTPS, because browsers only allow the login with HTTPS or on
    `localhost`. The proxy has to pass on the `Host` header. Set `ALLOWED_HOSTS` to the name of the page.
 
@@ -49,11 +59,16 @@ reach Microsoft to check the login", the reason is in `docker compose logs backe
 
 **Update from a version without login:** the projects that are there belong to nobody at first, and nobody can open
 them. Set `ADMINS` to your user name, such as `["ann@example.com"]`, before you start the new version. The first
-administrator who signs in gets them in the workspace **From before the login**, and can share or move them.
+administrator who signs in gets them in the workspace **From before the login**, and can share or move them. With
+`LOGIN=none`, they are simply in **My workspace**.
+
+**Change from `none` to `microsoft`:** the workspaces so far belong to "Local user". An administrator finds them with
+**Show the workspaces of all people**, and can give them to somebody with **Share**, **Change the owner**. In the other
+direction, everything of everybody can be opened without a login.
 
 ## Workspaces and sharing
 
-Each project is in a workspace. Everyone starts with **My workspace**, which nobody else can open, and can make more of
+This is about `LOGIN=microsoft`. Each project is in a workspace. Everyone starts with **My workspace**, which nobody else can open, and can make more of
 them, for example one for each team. The name of the workspace on the first page leads to the others.
 
 | To | Use |
@@ -158,7 +173,7 @@ spaces are left out at first, and the page says how many files have only such ch
 name of a row: untick **Ignore comments and spaces** to see them all.
 
 **Review**: each object, file and setting that differs can be marked as **OK** or **Not OK**, with a comment. Your
-name from the login is with it. Everybody who can open the project sees it, and it is in the report. To review, you need
+name from the login is with it, if there is one. Everybody who can open the project sees it, and it is in the report. To review, you need
 **Can edit** for the project on the right side. Objects can be filtered by what is still open
 or not OK. A review is for the difference that you saw:
 
@@ -238,11 +253,14 @@ may write to, such as `--user "$(id -u)" -v "$PWD/out:/out"`.
 
 ## Who can see what
 
-Only people who have signed in see anything, and only what is in their own workspaces or shared with them, see
+With `LOGIN=none`, everybody who can reach the page sees and can change everything, which is only you as long as it
+listens on this PC (`BIND_ADDRESS=127.0.0.1`). Reviews have no name then.
+
+With `LOGIN=microsoft`, only people who have signed in see anything, and only what is in their own workspaces or shared with them, see
 [Workspaces and sharing](#workspaces-and-sharing). Administrators can open everything. The name in a review is that of
 the login. Reviews from before there was a login have the name that somebody typed.
 
-The page only listens on this PC (`BIND_ADDRESS=127.0.0.1`). For more people, put it behind a proxy with HTTPS.
+The page only listens on this PC at first. For more people, use the login, and put it behind a proxy with HTTPS.
 
 Uploaded code stays in the Docker volume `doc-parse_data` until its project is deleted, also the code of earlier
 versions. A token for GitHub is used once, kept only in the memory, and never written to the disk or the log.
@@ -257,6 +275,12 @@ SQLite database.
 
 ```bash
 cd backend && pip install -r requirements.lock -e '.[dev]'
+LOGIN=none uvicorn app.main:app --reload
+```
+
+Or with the login:
+
+```bash
 python tests/fake_entra.py &    # stands in for Microsoft, so no app registration is needed
 export AAD_AUTHORITY=http://localhost:8765 AAD_CLIENT_ID=dev AAD_TENANT_ID=00000000-0000-0000-0000-000000000001
 ADMINS='["ann@example.com"]' uvicorn app.main:app --reload
@@ -269,8 +293,8 @@ cd frontend && npm ci && npm run dev
 Anyone can sign in as anybody with `tests/fake_entra.py`, so never point a real server at it.
 
 Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` in `frontend`, and
-`infra/smoke-test.sh http://localhost:8090 http://localhost:8765` for the running containers with
-`infra/test-login.yml`.
+`infra/smoke-test.sh http://localhost:8090` for the running containers. With `infra/test-login.yml`, add
+`http://localhost:8765` to it.
 
 | `backend/app` | |
 |---|---|

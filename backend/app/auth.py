@@ -2,6 +2,8 @@
 
 The browser signs in at Microsoft (authorization code + PKCE) and sends the ID token here. It is
 checked, accepted once, and exchanged for a session cookie. Tokens of Microsoft are not stored.
+
+With LOGIN=none there is only the user LOCAL, who owns everything. All the checks stay the same.
 """
 
 import base64
@@ -34,6 +36,19 @@ class User:
     name: str
     username: str
     admin: bool  # can do in every workspace what its owner can do
+    local: bool = False  # there is no login
+
+
+# Reviews have no name then: it would always be the same one
+LOCAL = User("0" * 32, "", "", admin=False, local=True)
+
+
+def add_local(db: sqlite3.Connection) -> None:
+    db.execute(
+        "insert or ignore into users values (?, ?, 'local', '', 'Local user', 0)",
+        (LOCAL.id, workspaces.NO_TENANT),
+    )
+    workspaces.add_first(db, LOCAL)
 
 
 @lru_cache(maxsize=4)
@@ -93,6 +108,8 @@ def _check_account(claims: dict) -> str:
 
 def login(db: sqlite3.Connection, id_token: str, nonce_secret: str) -> tuple[User, str]:
     """Returns the user and the session token for the cookie."""
+    if get_settings().login == "none":
+        raise ToolError("This server has no login.", 409)
     claims = _verify(id_token, nonce_secret)
     username = _check_account(claims)
     name = (str(claims.get("name") or "").strip() or username or "Unknown")[:255]
@@ -137,6 +154,8 @@ def _hash(token: str) -> str:
 
 
 def user_for(db: sqlite3.Connection, token: str | None) -> User | None:
+    if get_settings().login == "none":
+        return LOCAL
     if not token:
         return None
     row = db.execute(

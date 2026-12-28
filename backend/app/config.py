@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -12,8 +13,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     data_dir: Path = Path("./data")
-    # Everyone signs in with Microsoft Entra ID (Azure AD). Without these two, the server does not
-    # start.
+    # "none" is for one person on the own PC: everybody who reaches the page can do everything
+    login: Literal["microsoft", "none"] = "microsoft"
+    # Microsoft Entra ID (Azure AD). With the login, the server does not start without these two.
     aad_tenant_id: str = ""
     aad_client_id: str = ""
     aad_authority: str = "https://login.microsoftonline.com"
@@ -50,10 +52,17 @@ class Settings(BaseSettings):
     word_rows: int = Field(default=60, ge=1)
 
     def check_login(self) -> None:
-        if not (self.aad_tenant_id and self.aad_client_id):
+        """A mistake in the settings must not open a server that should have a login."""
+        ids = (self.aad_tenant_id, self.aad_client_id)
+        if self.login == "none" and any(ids):
             raise RuntimeError(
-                "Set AAD_TENANT_ID and AAD_CLIENT_ID. Everyone has to sign in with Microsoft, "
-                "see “Login” in README.md."
+                "LOGIN is “none”, but there are settings for the login. Set LOGIN=microsoft, or "
+                "remove AAD_TENANT_ID and AAD_CLIENT_ID."
+            )
+        if self.login == "microsoft" and not all(ids):
+            raise RuntimeError(
+                "Set AAD_TENANT_ID and AAD_CLIENT_ID for the login with Microsoft, or LOGIN=none "
+                "to use it alone on your own PC, see “Login” in README.md."
             )
 
 

@@ -48,6 +48,7 @@ def settings(tmp_path, monkeypatch):
     found = get_settings()
     monkeypatch.setattr(found, "data_dir", tmp_path)
     monkeypatch.setattr(found, "workers", 1)
+    monkeypatch.setattr(found, "login", "microsoft")
     monkeypatch.setattr(found, "aad_tenant_id", TENANT)
     monkeypatch.setattr(found, "aad_client_id", CLIENT)
     # Only the download of the signing keys of Microsoft is replaced
