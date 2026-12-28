@@ -5,7 +5,7 @@ from app.config import get_settings
 
 
 def context() -> ssl.SSLContext:
-    """For GitHub and Microsoft. Trusts the company certificate in addition to the public ones."""
+    """For GitHub, Bitbucket and Microsoft. Trusts the company certificate and the public ones."""
     context = ssl.create_default_context()
     path = get_settings().ca_file
     data = path.read_bytes() if path and path.is_file() else b""
