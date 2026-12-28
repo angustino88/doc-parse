@@ -1,0 +1,14 @@
+# Only for tests, on top of docker-compose.yml: a stand-in for Microsoft, where anyone can sign in as anybody.
+#   docker compose -f docker-compose.yml -f infra/test-login.yml up --build --detach --wait
+services:
+  entra:
+    image: doc-parse-backend
+    build: { context: ., dockerfile: infra/backend.Dockerfile }
+    command: ["python", "/srv/fake_entra.py"]
+    environment: { AAD_AUTHORITY: "http://entra:8765", BIND: 0.0.0.0 }
+    volumes: ["./backend/tests/fake_entra.py:/srv/fake_entra.py:ro"]
+    ports: ["127.0.0.1:8765:8765"]
+
+  backend:
+    environment: { AAD_AUTHORITY: "http://entra:8765" }
+    depends_on: [entra]

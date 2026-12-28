@@ -20,7 +20,7 @@ export function Versions({ project, variant }: { project: Project; variant?: str
 
 function List({ project, variant, onClose }: { project: Project; variant?: string; onClose: () => void }) {
   const client = useQueryClient()
-  const all = useAll()
+  const all = useAll(project)
   const keep = useMutation({
     mutationFn: ({ id, kept }: { id: string; kept: boolean }) => call<Project>(`/projects/${id}/keep`, 'POST', { kept }),
     onSettled: () => client.invalidateQueries({ queryKey: ['projects'] }),
@@ -39,7 +39,7 @@ function List({ project, variant, onClose }: { project: Project; variant?: strin
             return (
               <tr key={p.id}>
                 <td><a href={href(p.id, same?.id)} onClick={onClose}>{p.number}</a></td>{about(p)}
-                <td><input type="checkbox" aria-label={`Keep version ${p.number}`} checked={!!p.kept} disabled={keep.isPending} onChange={(e) => keep.mutate({ id: p.id, kept: e.target.checked })} /></td>
+                <td><input type="checkbox" aria-label={`Keep version ${p.number}`} checked={!!p.kept} disabled={keep.isPending || project.role === 'view'} onChange={(e) => keep.mutate({ id: p.id, kept: e.target.checked })} /></td>
                 <td className="right">{same && <a className="button" href={href(project.id, variant, 'compare', { in: p.id, with: variant })} onClick={onClose}>What changed since</a>}</td>
               </tr>
             )

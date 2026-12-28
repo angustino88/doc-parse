@@ -1,30 +1,54 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type DragEvent, type FormEvent, useRef, useState } from 'react'
-import { call, type Project, send } from './api'
-import { canKeep, filesOf, forget, pickFolder, remember } from './local'
+import { type DragEvent, type FormEvent, useEffect, useRef, useState } from 'react'
+import { call, type Project, search, send, type Workspace } from './api'
+import { canKeep, filesOf, forget, pickFolder, remember as rememberFolder } from './local'
 import { ARCHIVES, batches, choose, fromDrop, fromInput, nameOf, type Picked } from './files'
 import { go, href } from './route'
+import { AccessRequests, NoAccess, ProjectDialog, SpaceDialog, SpaceMenu, useSpaces } from './Sharing'
+import { currentOf, EVERYONE, inSpace, remember, remembered } from './spaces'
 import { Dialog, ErrorText, number, plural } from './ui'
 
 interface Info { github_hosts: string[]; max_upload_bytes: number }
 
-export function Start() {
+/** `at` is the workspace of the address. Without it, this is the one that was open last. */
+export function Start({ at }: { at?: string }) {
+  const client = useQueryClient()
+  const chosen = at ?? remembered()
+  const spaces = useSpaces(chosen)
+  const [sharing, setSharing] = useState(false)
+  const all = spaces.data
+  const current = all && currentOf(all, chosen)
+  const own = current && current !== EVERYONE ? current : null
+  const there = at === EVERYONE || own?.id === at
+  useEffect(() => { if (at && there) remember(at) }, [at, there])
+  const unseen = own?.is_new ? own.id : null
+  useEffect(() => {
+    if (unseen) void call(`/workspaces/${unseen}/seen`, 'PUT').then(() => client.invalidateQueries({ queryKey: ['workspaces'] }), () => {})
+  }, [client, unseen])
+
+  if (!all || !current) return <main className="center"><ErrorText error={spaces.error} /></main>
+  if (at && !there) return spaces.isPlaceholderData ? null : <NoAccess what="this workspace" of={{ workspace_id: at }} />
   return (
     <main className="start">
       <div className="intro">
         <h1>Review generated BSW configuration</h1>
         <p className="muted">Reads the C, header, CSV and ARXML files of a generated AUTOSAR basic software. See what changed between two versions, read the source with the meaning of each line, look up any event, DTC or signal, or download it all as Excel, Word or JSON.</p>
       </div>
-      <div className="ways">
-        <Upload />
-        <GitHub />
+      <AccessRequests />
+      <div className="space-bar">
+        <span className="muted">Workspace</span>
+        <SpaceMenu all={all} current={current} />
+        {own && <button onClick={() => setSharing(true)}>{own.role === 'owner' ? 'Share' : 'People'}</button>}
+        {own && !own.mine && <span className="muted small">of {own.owner}{own.role === 'view' && ', view only'}</span>}
       </div>
-      <Projects />
+      {own && own.role !== 'view' && <div className="ways"><Upload key={own.id} space={own.id} /><GitHub space={own.id} /></div>}
+      <Projects key={own?.id ?? EVERYONE} all={all} current={current} />
+      {sharing && own && <SpaceDialog key={`people ${own.id}`} space={own} onClose={() => setSharing(false)} />}
     </main>
   )
 }
 
-function Upload() {
+function Upload({ space }: { space: string }) {
   const info = useQuery({ queryKey: ['info'], queryFn: () => call<Info>('/info'), staleTime: Infinity })
   const [over, setOver] = useState(false)
   const [sent, setSent] = useState<{ part: number; files: number } | null>(null)
@@ -43,7 +67,7 @@ function Upload() {
       const control = (cancel.current = new AbortController())
       setSent({ part: 0, files: files.length })
       const name = nameOf(files)
-      project = await call<Project>('/projects', 'POST', { name, label: name })
+      project = await call<Project>(`/projects${search({ workspace: space })}`, 'POST', { name, label: name })
       let done = 0
       for (const batch of batches(files)) {
         const form = new FormData()
@@ -53,7 +77,7 @@ function Upload() {
       }
       await call(`/projects/${project.id}/start`, 'POST')
       const kept = await folder?.catch(() => null)
-      if (kept) await remember(project.id, kept)
+      if (kept) await rememberFolder(project.id, kept)
       go(href(project.id))
     } catch (problem) {
       if (project) call(`/projects/${project.id}`, 'DELETE').catch(() => {}) // half an upload is of no use
@@ -115,14 +139,14 @@ function Choose({ label, folder, onChosen }: { label: string; folder?: boolean; 
   )
 }
 
-function GitHub() {
+function GitHub({ space }: { space: string }) {
   const info = useQuery({ queryKey: ['info'], queryFn: () => call<Info>('/info'), staleTime: Infinity })
   const [address, setAddress] = useState('')
   const [ref, setRef] = useState('')
   const [folder, setFolder] = useState('')
   const [token, setToken] = useState('')
   const load = useMutation({
-    mutationFn: () => call<Project>('/projects/github', 'POST', { address, ref, folder, token }),
+    mutationFn: () => call<Project>(`/projects/github${search({ workspace: space })}`, 'POST', { address, ref, folder, token }),
     onSuccess: (project) => go(href(project.id)),
   })
   const submit = (event: FormEvent) => { event.preventDefault(); load.mutate() }
@@ -150,29 +174,34 @@ function GitHub() {
 
 const WORDS = { uploading: 'Upload not complete', working: 'Being read', ready: 'Ready', failed: 'Failed' }
 
-function Projects() {
+function Projects({ all, current }: { all: Workspace[]; current: Workspace | typeof EVERYONE }) {
   const client = useQueryClient()
+  const space = current === EVERYONE ? null : current
+  const alone = !!space?.mine && !space.members // then nobody has to say who uploaded something
   const projects = useQuery({
-    queryKey: ['projects'],
-    queryFn: () => call<Project[]>('/projects'),
+    queryKey: ['projects', 'list', space?.id],
+    queryFn: () => call<Project[]>(`/projects${search({ also: space?.id })}`),
+    select: (found) => found.filter((p) => inSpace(p, current, all)),
     refetchInterval: ({ state }) => (state.data?.some((p) => p.status === 'working') ? 1000 : false),
   })
-  const example = useMutation({ mutationFn: () => call<Project>('/projects/example', 'POST'), onSuccess: (project) => go(href(project.id)) })
+  const example = useMutation({ mutationFn: () => call<Project>(`/projects/example${search({ workspace: space?.id })}`, 'POST'), onSuccess: (project) => go(href(project.id)) })
   const [deleting, setDeleting] = useState<Project | null>(null)
+  const [sharing, setSharing] = useState('')
+  const shared = projects.data?.find((p) => p.id === sharing)
   const [picked, setPicked] = useState<string[]>([])
   const pick = (id: string) => setPicked((now) => (now.includes(id) ? now.filter((i) => i !== id) : [...now, id].slice(-2)))
   const pair = (projects.data ?? []).filter((p) => picked.includes(p.id)).sort((a, b) => loaded(a).localeCompare(loaded(b)))
   const remove = useMutation({
     mutationFn: (id: string) => call(`/projects/${id}`, 'DELETE'),
-    onSuccess: (_, id) => { setDeleting(null); void forget(id); void client.invalidateQueries({ queryKey: ['projects'] }) },
+    onSuccess: (_, id) => { setDeleting(null); void forget(id); for (const key of ['projects', 'workspaces']) void client.invalidateQueries({ queryKey: [key] }) },
   })
   return (
     <section className="projects">
       <div className="tools"><h2>Projects</h2><span className="spacer" />
         {(projects.data?.length ?? 0) > 1 && (pair.length === 2 ? <a className="button primary" href={compareHref(pair[0]!, pair[1]!)}>Compare these two</a> : <span className="muted small">Tick two to compare them</span>)}
-        <button disabled={example.isPending} onClick={() => example.mutate()}>Try the example</button></div>
+        {space && space.role !== 'view' && <button disabled={example.isPending} onClick={() => example.mutate()}>Try the example</button>}</div>
       <ErrorText error={projects.error ?? example.error} />
-      {projects.data?.length === 0 && <p className="empty">Nothing here yet. The example has invented data and shows what the tool does.</p>}
+      {projects.data?.length === 0 && <p className="empty">{!space ? 'Nobody has shared a project with everyone yet.' : space.role === 'view' ? 'Nothing here yet.' : 'Nothing here yet. The example has invented data and shows what the tool does.'}</p>}
       {!!projects.data?.length && (
         <table className="plain">
           <thead><tr><th className="tick" /><th>Name</th><th>From</th><th>Variants</th><th>Loaded</th><th>State</th><th /></tr></thead>
@@ -180,20 +209,21 @@ function Projects() {
             {projects.data.map((p) => (
               <tr key={p.id}>
                 <td className="tick"><input type="checkbox" aria-label={`Compare ${p.name}`} disabled={!ready(p).length} checked={picked.includes(p.id)} onChange={() => pick(p.id)} /></td>
-                <td><a href={href(p.id)}>{p.name}</a></td>
-                <td className="muted">{from(p)}</td>
+                <td><a href={href(p.id)}>{p.name}</a>{p.shared && space && <> <span className="tag" title="Everybody who signs in can view it">For everyone</span></>}</td>
+                <td className="muted">{from(p)}{!alone && p.added_by && ` by ${p.added_by}`}</td>
                 <td>{p.variants.map((v) => v.name).join(', ')}</td>
                 <td className="muted">{new Date(loaded(p)).toLocaleString()}</td>
                 <td className={p.status === 'failed' ? 'error-text' : ''}>{WORDS[p.status]}</td>
-                <td className="right"><button className="quiet" onClick={() => setDeleting(p)}>Delete</button></td>
+                <td className="right actions"><button className="quiet" onClick={() => setSharing(p.id)}>{p.role === 'view' ? 'Share' : 'Share or move'}</button>{p.role !== 'view' && <button className="quiet" onClick={() => setDeleting(p)}>Delete</button>}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      {shared && <ProjectDialog project={shared} all={all} onClose={() => setSharing('')} />}
       {deleting && (
         <Dialog title={`Delete “${deleting.name}”?`} onClose={() => setDeleting(null)}>
-          <p>The files, their earlier versions, and everything that was read from them are deleted for everybody who uses this server.</p>
+          <p>The files, their earlier versions, and everything that was read from them are deleted for everybody who can open it.</p>
           <ErrorText error={remove.error} />
           <div className="buttons"><button className="danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting.id)}>Delete</button><button onClick={() => setDeleting(null)}>Keep it</button></div>
         </Dialog>

@@ -73,6 +73,22 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
   )
 }
 
+/** A panel below its button. A click outside or Esc closes it. */
+export function Popup({ open, onClose, button, children }: { open: boolean; onClose: () => void; button: ReactNode; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    if (!open) return
+    const outside = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) close.current() }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current() }
+    addEventListener('pointerdown', outside)
+    addEventListener('keydown', key)
+    return () => { removeEventListener('pointerdown', outside); removeEventListener('keydown', key) }
+  }, [open])
+  return <div className="popup-anchor" ref={box}>{button}{open && <div className="popup">{children}</div>}</div>
+}
+
 /** Drawn, because the font has no arrows: those of another font are too wide and touch the next word. */
 export const Arrow = ({ back, label }: { back?: boolean; label?: string }) => (
   <svg className="arrow" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" role={label && 'img'} aria-label={label} aria-hidden={!label || undefined}>

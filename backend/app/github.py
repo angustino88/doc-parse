@@ -1,7 +1,6 @@
 """Loads the source code of a repository from GitHub, or from GitHub Enterprise."""
 
 import re
-import ssl
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,6 +8,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 
+from app import tls
 from app.config import get_settings
 from app.errors import ToolError
 
@@ -54,24 +54,11 @@ def repository(address: str) -> Repository:
     return Repository(host, owner, name, rest)
 
 
-def _context() -> ssl.SSLContext:
-    context = ssl.create_default_context()
-    path = get_settings().ca_file
-    data = path.read_bytes() if path and path.is_file() else b""
-    if data:
-        # Windows exports certificates as text (PEM) or binary (DER)
-        pem = b"-----BEGIN" in data
-        context.load_verify_locations(cadata=data.decode("ascii", "ignore") if pem else data)
-        # Many company certificates miss details that only the strict mode asks for
-        context.verify_flags &= ~ssl.VERIFY_X509_STRICT
-    return context
-
-
 def client(token: str) -> httpx.Client:
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "doc-parse"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    return httpx.Client(headers=headers, timeout=60, verify=_context(), follow_redirects=False)
+    return httpx.Client(headers=headers, timeout=60, verify=tls.context(), follow_redirects=False)
 
 
 def _refused(status: int, token: str) -> ToolError:
