@@ -99,6 +99,8 @@ them, for example one for each team. The name of the workspace on the first page
 - **An archive**: ZIP, TAR, TGZ, TAR.XZ or TAR.BZ2.
 - **A repository on GitHub**: its address, and a branch, tag or commit if it is not the default branch.
   A private one needs a token that can read its contents. For GitHub Enterprise, add the server to `GITHUB_HOSTS`.
+  With a folder, only this folder and the headers around it are unpacked and count for the [limits](#limits). GitHub
+  still sends the whole repository, which can have at most 1 GB as a ZIP file.
 
 **When the files on your PC change**, click **Refresh** at the top of the project. Nothing has to be deleted or
 uploaded again: only the files that are different are sent, and only the variants that use them are read again.

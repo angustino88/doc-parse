@@ -80,6 +80,39 @@ def test_reads_a_repository_and_keeps_no_token(server, settings):
         assert not path.is_file() or b"very-secret" not in path.read_bytes()
 
 
+def load(address, folder=""):
+    projects.root().mkdir(parents=True)
+    source = {"kind": "github", "address": address, "folder": folder}
+    project = projects.create("name", source, "working")
+    projects.run(project["id"], None, "")
+    done = projects.load(project["id"])
+    return done, set(projects.files_in(projects.folder(project["id"]) / "source"))
+
+
+@pytest.mark.parametrize("in_address", [True, False])
+def test_only_a_folder_counts(server, settings, monkeypatch, in_address):
+    files, folder = sample_files(), "DemoEcu/bsw/gen/BETA"
+    needed = {p: len(d) for p, d in files.items() if "/gen/" not in p or p.startswith(folder)}
+    assert len(needed) < len(files)
+    # The whole repository is too large, but not what this folder needs
+    monkeypatch.setattr(settings, "max_unpacked_bytes", sum(needed.values()))
+    address = "https://github.com/owner/name"
+    if in_address:
+        done, there = load(f"{address}/tree/feature/x/{folder}")
+    else:
+        done, there = load(address, folder)
+    assert done["status"] == "ready", done["error"]
+    assert [v["name"] for v in done["variants"]] == ["BETA", "BETA + b1"]
+    assert there == set(needed)  # with the headers around it
+    assert done["size"] == sum(needed.values())
+
+
+def test_without_a_folder_all_files_count(server, settings, monkeypatch):
+    monkeypatch.setattr(settings, "max_unpacked_bytes", 1000)
+    done, _ = load("https://github.com/owner/name")
+    assert (done["status"], done["error"]) == ("failed", "The files are too large together.")
+
+
 def test_unknown_repository(server, tmp_path):
     source = github.repository("owner/name")
     with pytest.raises(ToolError, match="needs a token"):

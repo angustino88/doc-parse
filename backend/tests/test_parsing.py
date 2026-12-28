@@ -3,7 +3,7 @@ import pytest
 from app.parsing.configuration import Reader
 from app.parsing.expression import Evaluator, NotConstant
 from app.parsing.initialiser import declarations
-from app.parsing.scan import find_variants, is_useful
+from app.parsing.scan import find_variants, is_needed, is_useful
 from app.sample import sample_files
 
 
@@ -23,6 +23,21 @@ def test_finds_variants_and_overlays(configurations):
 def test_only_useful_files():
     assert is_useful("a/gen/x/CanIf_PBcfg.c") and is_useful("a/Dem_DDL.csv")
     assert not is_useful("a/.git/config.c") and not is_useful("a/tool.exe")
+
+
+@pytest.mark.parametrize("below, left_out", [
+    ("", set()),
+    ("ecu/bsw", {"x/a.arxml", "ecu/src/a.c", "two/gen/A/Dem_Cfg.h"}),
+    ("ecu/bsw/gen/", {"x/a.arxml", "ecu/src/a.c", "two/gen/A/Dem_Cfg.h"}),
+    # The variant of another board needs all of the variant around it
+    ("ecu/bsw/gen/A/b1", {"x/a.arxml", "ecu/src/a.c", "two/gen/A/Dem_Cfg.h", "ecu/bsw/gen/B/a.c"}),
+])  # fmt: skip
+def test_what_a_folder_needs(below, left_out):
+    paths = {
+        "ecu/bsw/gen/A/a.c", "ecu/bsw/gen/A/b1/a.c", "ecu/bsw/gen/B/a.c", "ecu/bsw/inc/a.h",
+        "ecu/bsw/cfg/a.arxml", "ecu/static/a.h", "ecu/src/a.c", "x/a.arxml", "two/gen/A/Dem_Cfg.h",
+    }  # fmt: skip
+    assert {p for p in paths if not is_needed(p, below)} == left_out
 
 
 def test_nothing_found_in_other_code():

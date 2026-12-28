@@ -11,7 +11,7 @@ from typing import IO
 
 from app.config import get_settings
 from app.errors import ToolError
-from app.parsing.scan import is_useful
+from app.parsing.scan import is_needed, is_useful
 
 ARCHIVES = (".zip", ".tar", ".tar.gz", ".tgz", ".tar.xz", ".tar.bz2")
 _BLOCK = 1 << 20
@@ -33,17 +33,20 @@ def safe_path(name: str) -> str | None:
 
 
 class Store:
-    """Writes files below one folder and counts them."""
+    """Writes files below one folder and counts them.
 
-    def __init__(self, root: Path, files: int = 0, size: int = 0):
-        self.root, self.files, self.size = root, files, size
+    With `below`, only those that the configurations below this folder of the source need.
+    """
+
+    def __init__(self, root: Path, files: int = 0, size: int = 0, below: str = ""):
+        self.root, self.files, self.size, self.below = root, files, size, below
 
     def add(self, name: str, source: IO[bytes], strip: bool = False) -> bool:
         """False: the file is of no use, and was left out."""
         path = safe_path(name)
         if path and strip:
             path = path.partition("/")[2]
-        if not path or not is_useful(path):
+        if not path or not is_useful(path) or not is_needed(path, self.below):
             return False
         settings = get_settings()
         self.files += 1

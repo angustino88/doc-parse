@@ -321,7 +321,6 @@ def _collect(path: Path, project: dict, token: str, say) -> None:
     if kind == "github":
         clear(path / "source")
         (path / "source").mkdir()
-        store = Store(path / "source")
         say(0.02, "Loading from GitHub")
         repository = github.repository(project["source"]["address"])
         archive = path / "incoming" / "source.zip"
@@ -339,6 +338,7 @@ def _collect(path: Path, project: dict, token: str, say) -> None:
         project["source"] |= {"ref": ref, "commit": commit}
         if below and not project["source"].get("folder"):
             project["source"]["folder"] = below
+        store = Store(path / "source", below=project["source"].get("folder", ""))
         unpack(archive, "source.zip", store, lambda p: say(0.08 + 0.06 * p, "Unpacking"), True)
         archive.unlink()
     else:
