@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { call, type ObjectCode, search } from './api'
 import { Hunk, Layout, useChoice } from './Files'
+import { Loading } from './Muncher'
 import { Breakable, ErrorText, fileName, plural } from './ui'
 import type { Place } from './VariantPage'
 
@@ -34,7 +35,7 @@ export function PairCode({ project, query, one, two, all, whole }: Props) {
         {shown.length > 0 && <Layout split={split} onChange={setSplit} />}
       </div>
       <ErrorText error={found.error} />
-      {found.isPending && <p className="muted">Reading the code…</p>}
+      {found.isPending && <Loading small text="Reading the code" />}
       {found.data && !shown.length && <p className="muted">{parts.length ? 'The code is the same in both.' : 'These objects are not from one place in the code.'}</p>}
       {shown.map((part) => (
         <section key={part.symbol} className="diff" aria-label={part.symbol}>

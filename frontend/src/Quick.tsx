@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { call, type FileEntry, type Found, type Index, type Macro, type Page, type Row, search, type Table } from './api'
 import { titleOf } from './cells'
+import { Loading } from './Muncher'
 import { CellText, Top, Topics } from './ObjectView'
 import { go, href, type Route, tableHref } from './route'
 import { ownName, topicsOf } from './topics'
@@ -57,7 +58,7 @@ export function Quick({ path, route, data, first, onClose }: Props) {
         <input autoFocus type="search" role="combobox" aria-expanded={hits.length > 0} aria-controls="quick-list" aria-activedescendant={chosen ? 'quick-chosen' : undefined}
           aria-label="Quick check" placeholder="Name of an event, DTC, signal, define or file, or a number such as 0x511111" value={text} onChange={(e) => setText(e.target.value)} onFocus={(e) => e.target.select()} onKeyDown={keys} />
         <ErrorText error={found.error} />
-        {words.length < 2 ? <p className="empty">Type at least two characters. A DTC code, an event ID or a CAN ID works too.</p> : found.data && !hits.length ? <p className="empty">Nothing has this name or number.</p> : (
+        {words.length < 2 ? <p className="empty">Type at least two characters. A DTC code, an event ID or a CAN ID works too.</p> : found.isPending ? <Loading text="Searching" /> : found.data && !hits.length ? <p className="empty">Nothing has this name or number.</p> : (
           <div className="quick-parts">
             <div id="quick-list" ref={list} className="quick-list" role="listbox" aria-label="Found">
               {hits.map((h, i) => (
@@ -103,6 +104,7 @@ function Preview({ hit, path, route, data }: { hit: Hit; path: string; route: Ro
         </dl>
       )}
       <ErrorText error={found.error} />
+      {found.isLoading && <Loading small text="Opening it" />}
       {own && table && (page ? <><Top facts={page.top} route={route} /><Topics topics={page.topics} route={route} data={data} show={open} /></> : (
         <dl className="attributes">
           {table.columns.map((column, i) => own.c[i] && (

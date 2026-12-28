@@ -3,6 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type Cell, call, type Index, type Page, type Row, search, type Table, tableAddress } from './api'
 import { shown } from './cells'
+import { Loading } from './Muncher'
 import { CellText, Connections } from './ObjectView'
 import { go, href, type Route, tableHref } from './route'
 import { ErrorText, fileName, number, plural, SearchField, TextLink } from './ui'
@@ -204,6 +205,7 @@ export function TableView({ path, route, data, table, show }: Props) {
             })}
           </div>
         </div>
+        {items.length > 0 && !error && !items.some((item) => loaded.has(item.index)) && <div className="over-grid"><Loading text="Loading the rows" /></div>}
         {chosen !== null && <Details path={path} route={route} data={data} table={table} position={chosen} show={show}
           row={[...loaded.values()].find((r) => r.p === chosen)} onClose={() => change({ row: undefined })} />}
       </div>
@@ -286,7 +288,7 @@ function Details({ path, route, data, table, position, row, show, onClose }: Pro
     staleTime: Infinity,
   })
   const found = row ?? alone.data?.rows[0]
-  if (!found) return null
+  if (!found) return alone.isPending ? <aside className="details"><Loading small text="Opening the row" /></aside> : null
   return (
     <aside className="details" aria-label="Details of the row">
       <div className="line"><h2 className="wrap">{found.n || `Row ${found.i}`}</h2><span className="spacer" /><a className="button" href={href(route.project, route.variant, 'graph', { id: table.id, row: position })}>Graph</a><button className="quiet" onClick={onClose}>Close</button></div>

@@ -231,3 +231,24 @@ def test_the_neighbours_of_an_object_for_the_graph(client, example):
     links = client.get(f"{base}/modules/links").json()
     assert {(n["from"], n["to"]) for n in links} >= {("CanIf", "PduR"), ("FiM", "Dem")}
     assert all(n["count"] > 0 and n["from"] != n["to"] for n in links)
+    assert all(n["count"] == sum(t["count"] for t in n["tables"]) for n in links)
+
+
+def test_the_way_between_two_objects(client, example):
+    base = f"/api/v1/projects/{example['id']}/variants/beta"
+
+    def way(start, end):
+        query = {"id": start[0], "row": start[1], "to": end[0], "to_row": end[1]}
+        return client.get(f"{base}/way", params=query)
+
+    event, function = ("Overview.Events", 2), ("Overview.Functions", 7)
+    (step,) = way(event, function).json()["steps"]
+    assert (step["name"], step["label"], step["away"]) == ("Fid_GearState", "blocks", True)
+    # Two events of one DTC: the second arrow is the other way round
+    steps = way(("Overview.DTCs", 0), function).json()["steps"]
+    assert steps[0]["table"] == "Overview.Events" and steps[-1]["name"] == "Fid_GearState"
+    assert (steps[0]["label"], steps[0]["away"]) == ("sets", False)
+    assert way(event, event).json()["steps"] == []
+    none = way(event, ("Overview.NVRAM_blocks", 0)).json()
+    assert (none["steps"], none["stopped"], none["to"]["row"]) == ([], False, 0)
+    assert way(event, ("Overview.Functions", 9999)).status_code == 404

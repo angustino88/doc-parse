@@ -1,5 +1,7 @@
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
+import { nameParts } from './format'
+
 export { number, plural } from './format'
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 export const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
@@ -8,7 +10,7 @@ export const STATES = { changed: 'Changed', renamed: 'Renamed', new: 'New', gone
 
 /** A long name that breaks between its words, and not in the middle of one. A copy of it stays the same. */
 export function Breakable({ text }: { text: string }) {
-  return text.split(/(?<=[_.])(?=[^_.])|(?<=[a-z\d])(?=[A-Z])/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)
+  return nameParts(text).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)
 }
 
 /** A link with a text that can be selected with the mouse, as any other text. */

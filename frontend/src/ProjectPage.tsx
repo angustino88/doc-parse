@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ApiError, call, type Project, type Variant } from './api'
-import { Muncher } from './Muncher'
+import { Loading } from './Muncher'
 import { Refresh } from './Refresh'
 import { go, href, type Route } from './route'
 import { NoAccess } from './Sharing'
@@ -45,7 +45,7 @@ export function ProjectPage({ route }: { route: Route }) {
 
   if (project.error instanceof ApiError && project.error.status === 404) return <NoAccess what="this project" of={{ project_id: id }} />
   if (project.error) return <main className="center"><ErrorText error={project.error} /><a href={href()}>All projects</a></main>
-  if (!project.data) return null
+  if (!project.data) return <Loading text="Opening the project" />
   if (project.data.status === 'uploading') return <main className="center"><p>This upload is not complete.</p><a href={href()}>All projects</a></main>
   return (
     <>
@@ -86,21 +86,19 @@ function NotReady({ project, variant }: { project: Project; variant?: Variant })
   })
   if (project.status === 'working') {
     return (
-      <main className="center">
-        <Muncher />
-        <p>{project.step || 'Working'}</p>
-        <progress value={project.progress} />
+      <Loading now text={project.step || 'Working'} progress={project.progress || undefined}>
         <p className="muted small">You can close this page. The work goes on.</p>
-      </main>
+      </Loading>
     )
   }
+  if (read.isPending) return <Loading now text="Reading the files" />
   const error = variant?.error || project.error
   return (
     <main className="center">
       {error ? <p className="error-text" role="alert">{error}</p> : variant
         ? <p>{variant.overlay ? `“${variant.name}” replaces some files of another variant, so it is only read when it is needed.` : 'This variant was not read yet.'}</p>
         : <p>This variant is not in the project.</p>}
-      {variant && <button className="primary" disabled={read.isPending} onClick={() => read.mutate(variant.id)}>{variant.error ? 'Try it again' : 'Read it now'}</button>}
+      {variant && <button className="primary" onClick={() => read.mutate(variant.id)}>{variant.error ? 'Try it again' : 'Read it now'}</button>}
       <ErrorText error={read.error} />
       <a href={href()}>All projects</a>
     </main>

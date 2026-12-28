@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 const FOOD = ['.c', '.h', '{ }', '0xFF', '#if', '1u<<3']
 const JOKES = [
@@ -13,17 +13,22 @@ const JOKES = [
   'Asking the Dem how that made it feel.',
 ]
 
-/** A chip that eats source code, while somebody waits. What really happens is said next to it, so this is only to look at. */
-export function Muncher({ small }: { small?: boolean }) {
-  const [joke, setJoke] = useState(() => Math.floor(Math.random() * JOKES.length))
+const TIME = 4000
+const jokeNow = () => Math.floor(Date.now() / TIME) % JOKES.length
+
+/** A chip that eats source code. It only knows the time, so it goes on where it was when another page begins to wait. */
+function Muncher({ small }: { small?: boolean }) {
+  const [joke, setJoke] = useState(jokeNow)
   useEffect(() => {
     if (small) return
-    const timer = setInterval(() => setJoke((now) => (now + 1) % JOKES.length), 4000)
+    const timer = setInterval(() => setJoke(jokeNow()), 500)
     return () => clearInterval(timer)
   }, [small])
+  const svg = useRef<SVGSVGElement>(null)
+  useLayoutEffect(() => { for (const animation of svg.current?.getAnimations({ subtree: true }) ?? []) animation.startTime = 0 }, [])
   return (
     <div className={`munch${small ? ' small-munch' : ''}`} aria-hidden>
-      <svg viewBox={small ? '20 8 150 92' : '0 0 340 112'}>
+      <svg ref={svg} viewBox={small ? '20 8 150 92' : '0 0 340 112'}>
         {FOOD.map((text, i) => (
           <g key={text} className="munch-food" style={{ animationDelay: `${i * -1.1}s` }}>
             <rect x="0" y="50" width="44" height="26" rx="4" /><text x="22" y="67">{text}</text>
@@ -45,7 +50,43 @@ export function Muncher({ small }: { small?: boolean }) {
   )
 }
 
-/** For what is mostly there at once: only shown if it takes a moment, so that nothing flashes. */
-export function Wait({ text }: { text: string }) {
-  return <div className="center wait" role="status"><Muncher /><p>{text}</p></div>
+interface Props {
+  /** What happens, such as "Loading from GitHub" */
+  text: string
+  /** From 0 to 1. Without it, nobody knows how long it takes */
+  progress?: number
+  /** In one line, for a part of a page */
+  small?: boolean
+  /** Shown at once, because it surely takes a moment. All else waits a little, so that nothing flashes */
+  now?: boolean
+  children?: ReactNode
+}
+
+const LATE = 350
+// How many are in sight, and when the last one went. One wait often follows another, and the chip shall not blink between them
+const shown = { count: 0, gone: 0 }
+
+/** If it waits a little before it is in sight. */
+function useLate(now = false): boolean {
+  const [late] = useState(() => !now && !shown.count && Date.now() - shown.gone > LATE)
+  useEffect(() => {
+    let there = false
+    const timer = setTimeout(() => { there = true; shown.count++ }, late ? LATE : 0)
+    return () => { clearTimeout(timer); if (there) { shown.count--; shown.gone = Date.now() } }
+  }, [late])
+  return late
+}
+
+/** The one thing to show while somebody waits, whatever is loaded: from this PC, from GitHub or from the server. */
+export function Loading({ text, progress, small, now, children }: Props) {
+  const late = useLate(now) ? ' late' : ''
+  if (small) return <div className={`loading-small${late}`} role="status"><Muncher small /><span>{text}…</span></div>
+  return (
+    <div className={`loading${late}`}>
+      <Muncher />
+      <p role="status">{text}</p>
+      <progress value={progress} aria-label={text} />
+      {children}
+    </div>
+  )
 }

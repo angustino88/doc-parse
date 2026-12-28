@@ -3,6 +3,7 @@ import { Fragment, useState } from 'react'
 import { type Change, type Changed, call, type Difference, type Kind, type Page, type Project, reportAddress, search, type Variant } from './api'
 import { ChooseOther, familyOf, inOrder, isBefore, useOther } from './Other'
 import { Files, useFiles } from './Files'
+import { Loading } from './Muncher'
 import { type Reviews, useReviews, Verdict } from './reviews'
 import { go, href, type Route, tableHref } from './route'
 import { labelIn } from './topics'
@@ -35,7 +36,7 @@ export function Compare({ project, variant, route }: { project: Project; variant
   })
   const files = useFiles(sides)
   const reviews = useReviews(from.project?.id, query)
-  if (!other.loaded) return <ErrorText error={other.error} />
+  if (!other.loaded) return other.error ? <ErrorText error={other.error} /> : <Loading text="Looking for something to compare" />
   if (!other.variant) return <div className="page"><h1>Changes</h1><p className="muted">This needs a second variant that was read. Upload other files on the first page, or choose another variant of this upload at the top.</p></div>
   const tab = route.query.get('tab') ?? 'objects'
   const sameFamily = other.project!.id !== project.id && familyOf(other.project!) === familyOf(project)
@@ -67,7 +68,7 @@ export function Compare({ project, variant, route }: { project: Project; variant
         {tabs.map(([name, title, count]) => <a key={name} href={sides.page({ tab: name })} aria-current={tab === name ? 'page' : undefined}>{title} {count !== undefined && <span className="badge">{number(count)}</span>}</a>)}
       </nav>
       <ErrorText error={result.error ?? reviews.error} />
-      {tab === 'files' ? <Files key={sides.key} sides={sides} reviews={reviews} /> : result.isPending ? <p className="muted">Comparing…</p> : result.data && (
+      {tab === 'files' ? <Files key={sides.key} sides={sides} reviews={reviews} /> : result.isPending ? <Loading text="Comparing the objects" /> : result.data && (
         tab === 'settings' ? <Settings data={result.data} names={sides.names} reviews={reviews} />
           : tab === 'tables' ? <Tables data={result.data} names={sides.names} />
           : <Objects kinds={result.data.objects} sides={sides} reviews={reviews} />)}
@@ -175,6 +176,7 @@ function Changes({ kind, state, review, sides, reviews, to }: { kind: Kind; stat
       {only('a') && <p className="warned small">Not compared, because only the first one has it: {only('a')}.</p>}
       {only('b') && <p className="warned small">Not compared, because only the second one has it: {only('b')}.</p>}
       <ErrorText error={found.error} />
+      {found.isPending && <Loading small text="Loading the changes" />}
       {found.data?.total === 0 && <p className="empty">{review && !q ? `Nothing here is ${REVIEWS[review as keyof typeof REVIEWS].replace(/^[ON](?=[a-z])/, (c) => c.toLowerCase())}.` : 'Nothing that differs has this.'}</p>}
       {rows.length > 0 && (
         <table className="plain">

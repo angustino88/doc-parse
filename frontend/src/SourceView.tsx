@@ -3,7 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { call, type FileEntry, type Index, type Places, search, titleOfThings, type Window } from './api'
 import { CodeText } from './Code'
-import { Wait } from './Muncher'
+import { Loading } from './Muncher'
 import { go, href, type Route, tableHref } from './route'
 import { ErrorText, fileName, number, plural, SearchField } from './ui'
 
@@ -34,7 +34,7 @@ export function SourceView({ path, route, data }: { path: string; route: Route; 
     }
     return [...found].sort(([a], [b]) => Number(a === 'Other files') - Number(b === 'Other files') || a.localeCompare(b))
   }, [files.data, text])
-  if (files.isPending) return <Wait text="Loading the source" />
+  if (files.isPending) return <Loading text="Loading the source" />
   const chosen = files.data?.find((f) => f.path === file)
   return (
     <div className="split">
@@ -48,6 +48,7 @@ export function SourceView({ path, route, data }: { path: string; route: Route; 
               {entries.map((f) => <a key={f.path} className={`pane-link${f.path === file ? ' current' : ''}`} title={f.path} href={to(f.path)}><span className="name">{fileName(f.path)}</span></a>)}
             </section>
           ))}
+          {text.length >= 2 && lines.isFetching && <Loading small text="Searching all files" />}
           {text.length >= 2 && lines.data && (
             <>
               <h3>{plural(lines.data.total, 'line')} with this text</h3>
@@ -134,6 +135,7 @@ function File({ path, route, data, entry, line, to }: { path: string; route: Rou
           <span className="spacer" />
           <form className="tools" onSubmit={(e) => { e.preventDefault(); step(1) }}>
             <SearchField value={words} onChange={setWords} label="Find in this file" />
+            {words.length >= 2 && hits.isPending && <Loading small text="Searching" />}
             {words.length >= 2 && hits.data && <span className="muted small">{count === 0 ? 'Not there' : `${at >= 0 ? `${number(at + 1)} of ` : ''}${number(count)}${count > found.length ? ` (first ${number(found.length)})` : ''}`}</span>}
             <button type="button" aria-label="Line with this text before" disabled={!found.length} onClick={() => step(-1)}>↑</button>
             <button aria-label="Next line with this text" disabled={!found.length}>↓</button>
@@ -143,7 +145,7 @@ function File({ path, route, data, entry, line, to }: { path: string; route: Rou
         {tables.length > 0 && <p className="small wrap">Tables: {tables.slice(0, 12).map((t, i) => <span key={t.id}>{i > 0 && ', '}<a href={tableHref(route, t.id)}>{t.symbol}</a></span>)}{tables.length > 12 && ` and ${tables.length - 12} more`}</p>}
         <ErrorText error={error ?? hits.error} />
       </header>
-      {total === null && !error && <Wait text={`Loading ${fileName(file)}`} />}
+      {total === null && !error && <Loading text={`Reading ${fileName(file)}`} />}
       <div className="file-code" hidden={total === null} ref={scroller} tabIndex={0} aria-label="Code">
         <div style={{ position: 'relative', height: virtual.getTotalSize(), minWidth: `calc(${widest.current}ch + 90px)` }}>
           {items.map((item) => {

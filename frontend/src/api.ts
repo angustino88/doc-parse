@@ -53,7 +53,11 @@ export interface Related { objects: Thing[]; used: Use[]; used_total: number }
 /** For the graph. `label` is what it is to the other one, and `away` if the arrow goes to it. `others`: how many more it has itself */
 export interface Neighbour extends Thing { index: number; label: string; away: boolean; others: number }
 export interface Neighbours { node: Thing & { index: number }; links: Neighbour[]; total: number }
-export interface ModuleLink { from: string; to: string; count: number }
+/** The steps from one object to another one. Each says what it is to the one before */
+export interface Way { to: Thing & { index: number }; steps: Neighbour[]; stopped: boolean }
+interface Uses { from: string; to: string; count: number }
+/** `tables` are the tables between which these links are */
+export interface ModuleLink extends Uses { tables: Uses[] }
 export interface Places { name?: string; total: number; files: { file: string; total?: number; lines: { line: number; text: string }[] }[] }
 export interface Macro { module: string; name: string; raw: string; value?: number | string | boolean; kind: string; file: string; line: number; comment?: string }
 export interface Note { level: 'error' | 'warning' | 'info'; about: string; text: string; count: number; places: string[] }

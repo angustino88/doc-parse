@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Neighbour, Neighbours } from './api'
 import { arrange, drawn, FEW, keyOf, placeOf, sizeOf } from './graph'
+import { wrapped } from './picture'
 
 const link = (table: string, row: number, label: string, away: boolean, others = 0): Neighbour => ({ table, row, name: `${table}${row}`, index: row, label, away, others })
 const answer = (table: string, row: number, links: Neighbour[]): [string, Neighbours] => [`${row}@${table}`, { node: { table, row, name: `${table}${row}`, index: row }, links, total: links.length }]
@@ -56,4 +57,27 @@ it('has the first of a list on top, on both sides', () => {
     const heights = nodes.slice(1).map(({ key }) => places.get(key)!.y)
     expect(heights).toEqual([...heights].sort((a, b) => a - b))
   }
+})
+it('draws the way to another object, and around it only what somebody opens', () => {
+  const answers = new Map([
+    answer('D', 1, [link('E', 1, 'sets', false, 2), link('E', 2, 'sets', false)]),
+    answer('E', 1, [link('D', 1, 'sets', true), link('F', 1, 'blocks', true, 3), link('F', 2, 'blocks', true)]),
+  ])
+  const way = [link('E', 1, 'sets', false, 2), link('F', 1, 'blocks', true, 3)]
+  const { nodes, edges } = drawn('1@D', none, answers, {}, none, way)
+  expect(nodes.map((n) => [n.key, n.others, n.open])).toEqual([['1@D', 1, false], ['1@E', 1, false], ['1@F', 3, false]])
+  expect(edges).toEqual([{ from: '1@E', to: '1@D', label: 'sets', way: true }, { from: '1@E', to: '1@F', label: 'blocks', way: true }])
+  const open = drawn('1@D', new Set(['1@E']), answers, {}, none, way)
+  expect(open.nodes.map((n) => n.key)).toEqual(['1@D', '1@E', '1@F', '2@F'])
+  expect(open.edges.filter((e) => e.way)).toHaveLength(2)
+})
+it('keeps the two lines apart when two point to each other', () => {
+  const nodes = ['a', 'b'].map((key) => ({ key, ...sizeOf(key) }))
+  const { lines } = arrange(nodes, [{ from: 'a', to: 'b', label: '1' }, { from: 'b', to: 'a', label: '2' }])
+  expect(Math.abs(lines[0]!.middle.y - lines[1]!.middle.y)).toBe(22)
+})
+it('breaks a name in a picture between its words', () => {
+  const widthOf = (text: string) => text.length
+  expect(wrapped('DemEvent_CanBusOff', 9, widthOf)).toEqual(['DemEvent_', 'CanBusOff'])
+  expect(wrapped('Averylongwordwithoutanend', 5, widthOf)).toEqual(['Averylongwordwithoutanend'])
 })

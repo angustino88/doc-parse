@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { type Cell, call, type Index, type Page, type Places, type Related, type Row, search, type Table } from './api'
 import { hex, shown, titleOf } from './cells'
+import { Loading } from './Muncher'
 import { href, type Route, tableHref } from './route'
 import { type Fact, type From, ownName, topicsOf, type Topic } from './topics'
 import { Arrow, Breakable, CopyButton, ErrorText, fileName, number, plural, TextLink } from './ui'
@@ -20,7 +21,7 @@ export function ObjectView({ path, route, data, table, position, show }: Props) 
   const row = found.data?.rows[0]
   const page = useMemo(() => row && topicsOf(table, row), [table, row])
   if (found.error) return <ErrorText error={found.error} />
-  if (!row) return found.data ? <p className="empty">This object is not in this variant.</p> : null
+  if (!row) return found.data ? <p className="empty">This object is not in this variant.</p> : <Loading text="Opening the object" />
   // What only this object has comes first, then what it shares with others
   const groups = table.groups.map((group, i) => ({ group, i, origin: row.o?.[i] })).filter(({ i }) => i > 0)
   const there = groups.filter(({ origin }) => origin).sort((a, b) => Number(b.group.own) - Number(a.group.own))
@@ -168,7 +169,7 @@ export function Connections({ path, route, data, table, position, show }: Props)
     staleTime: Infinity,
   })
   if (found.error) return <ErrorText error={found.error} />
-  if (!found.data) return null
+  if (!found.data) return <Loading small text="Following the links" />
   const { objects, used, used_total } = found.data
   return (
     <>
@@ -213,7 +214,7 @@ function InFiles({ path, table, position, show }: { path: string; table: Table; 
     <section className="connections">
       <h2>The name in all files</h2>
       {!wanted && <p><button onClick={() => setWanted(true)}>Find it in all files</button></p>}
-      {wanted && found.isPending && <p className="muted">Reading the files…</p>}
+      {wanted && found.isPending && <Loading small text="Reading all files" />}
       <ErrorText error={found.error} />
       {found.data && (
         <>

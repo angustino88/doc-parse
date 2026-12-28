@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { call, type Check, exportAddress, type Index, type Module, type Note, type Project, type Table, type Variant, variantPath } from './api'
 import { Compare } from './Compare'
 import { Defines } from './Defines'
-import { Wait } from './Muncher'
+import { Loading } from './Muncher'
 import { ObjectView } from './ObjectView'
 import { PairView } from './PairView'
 import { Quick } from './Quick'
@@ -38,7 +38,7 @@ export function VariantPage({ route, project, variant }: { route: Route; project
   }, [])
   const closeQuick = useCallback(() => setQuick(null), [])
   if (index.error) return <main className="center"><ErrorText error={index.error} /></main>
-  if (!index.data) return <Wait text={`Opening ${variant.name}`} />
+  if (!index.data) return <Loading text={`Opening ${variant.name}`} />
   const data = index.data
   const id = route.query.get('id')
   const table = data.tables.find((t) => t.id === id)
@@ -51,7 +51,7 @@ export function VariantPage({ route, project, variant }: { route: Route; project
         {route.view === 'table' ? (table ? (table.groups.length > 0 && row !== null ? <ObjectView key={`${table.id} ${row}`} {...page} table={table} position={Number(row)} /> : <TableView key={table.id} {...page} table={table} />) : <p className="empty">This table is not in this variant.</p>)
           : route.view === 'defines' ? <Defines {...page} />
           : route.view === 'source' ? <SourceView path={path} route={route} data={data} />
-          : route.view === 'graph' ? <Suspense fallback={<Wait text="Opening the graph" />}><GraphView path={path} route={route} data={data} /></Suspense>
+          : route.view === 'graph' ? <Suspense fallback={<Loading text="Opening the graph" />}><GraphView path={path} route={route} data={data} /></Suspense>
           : route.view === 'checks' ? <Checks checks={data.checks} />
           : route.view === 'notes' ? <Notes path={path} show={setSource} />
           : route.view === 'compare' ? <Compare project={project} variant={variant} route={route} />
@@ -243,6 +243,7 @@ function Notes({ path, show }: { path: string; show: (place: Place) => void }) {
       <h1>Notes</h1>
       <p className="muted">What was missing or could not be calculated. Names without a value are normal when only the generated files were loaded: their values are in the headers of the static code.</p>
       <ErrorText error={notes.error} />
+      {notes.isPending && <Loading text="Loading the notes" />}
       {notes.data?.length === 0 && <p className="empty">There is nothing to say.</p>}
       {!!notes.data?.length && (
         <table className="plain">

@@ -232,7 +232,13 @@ click **Graph** on its page.
 - An arrow goes the way that things happen: an event sets a DTC and blocks a function, a CAN message carries signals.
 - **+3** on a node shows its three other neighbours, **−** takes them away again. Of a long list only the first 8 are drawn,
   and the panel at the side has all of them, to copy.
-- Drag to move it, and use the wheel to zoom. The address keeps what is open, so it can be sent as a link.
+  **Open all** does it for all nodes at once.
+- **Way to…** finds how two objects are connected, for example a CAN message and a function, and draws the shortest way.
+- Blue arrows go from the chosen node, orange ones go to it. With the mouse on a node, all that is not next to it fades.
+- Between modules, a thicker line has more links, and the panel says which tables they are in.
+- Drag to move it, and use the wheel to zoom, or the arrow keys, **+**, **−** and **0**. When not all is in sight, a small
+  map shows where you are.
+- The address keeps what is open, so it can be sent as a link. **Save as picture** makes a PNG of all of it.
 
 What belongs together is found by its number (the row of an array is the ID of the event), by a value that
 points to it, by the name of a define, or by the name in a comment. A table that the tool does not
@@ -319,7 +325,7 @@ Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` 
 | `parsing/objects.py` | Objects: what all files say about one event, one CAN message and so on |
 | `parsing/checks.py` | The checks |
 | `related.py` | What uses an object, and its name in all files |
-| `graph.py` | The neighbours of an object, and the links between modules, for the graph |
+| `graph.py` | The neighbours of an object, the way between two, and the links between modules, for the graph |
 | `compare.py`, `diff.py` | What is different in two variants or two uploads: in the objects, and in the lines of the files |
 | `browse.py` | The source files, the search in them, and what a line is about |
 | `reviews.py` | What people say about the differences |

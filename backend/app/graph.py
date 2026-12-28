@@ -1,13 +1,14 @@
 """What hangs together, to draw it: the neighbours of an object, and how modules use each other."""
 
 import re
-from collections import Counter
+from collections import Counter, deque
 from functools import lru_cache
 from pathlib import Path
 
 from app.output import Result
 
 MOST = 500  # neighbours of one node
+FARTHEST = 30_000  # nodes to look at, so that one question does not take forever
 
 # What a column of an object says about the other one, and if the arrow goes there. It goes the way
 # that things happen: a message has signals, an event sets a DTC and blocks a function.
@@ -110,14 +111,39 @@ def _words(table: dict, column: str) -> str:
 def neighbours(result: Result, table_id: str, position: int) -> dict:
     number = result.numbers[table_id]
     found = _links(result, number, position)
-    links = []
-    for (other, row), (label, away) in list(found.items())[:MOST]:
-        others = _links(result, other, row)
-        links.append(
-            _node(result, other, row)
-            | {"label": label, "away": away, "others": len(others.keys() - {(number, position)})}
-        )
+    links = [
+        _neighbour(result, (number, position), other, said)
+        for other, said in list(found.items())[:MOST]
+    ]
     return {"node": _node(result, number, position), "links": links, "total": len(found)}
+
+
+def _neighbour(result: Result, node: Node, other: Node, said: tuple[str, bool]) -> dict:
+    others = _links(result, *other).keys() - {node}
+    label, away = said
+    return _node(result, *other) | {"label": label, "away": away, "others": len(others)}
+
+
+def way(result: Result, start: tuple[str, int], end: tuple[str, int]) -> dict:
+    """The shortest way from one object to another one, whichever way the arrows go. Each step says
+    what it is to the one before. No steps: nothing connects them, or the search `stopped`."""
+    first, last = [(result.numbers[id], position) for id, position in (start, end)]
+    before: dict[Node, Node] = {first: first}
+    waiting = deque([first])
+    while waiting and last not in before and len(before) < FARTHEST:
+        node = waiting.popleft()
+        for other in _links(result, *node):
+            if other not in before:
+                before[other] = node
+                waiting.append(other)
+    steps = []
+    node = last
+    while node in before and node != first:
+        said = _links(result, *before[node])[node]
+        steps.append(_neighbour(result, before[node], node, said))
+        node = before[node]
+    stopped = last not in before and bool(waiting)
+    return {"to": _node(result, *last), "steps": steps[::-1], "stopped": stopped}
 
 
 def _node(result: Result, number: int, position: int) -> dict:
@@ -135,18 +161,25 @@ def modules(result: Result) -> list[dict]:
 def _modules(key: tuple[Path, Path, int]) -> list[dict]:
     result = Result(*key[:2])
     tables = result.index["tables"]
-    found: Counter[tuple[str, str]] = Counter()
-    for key, entry in result.connections.items():
-        target = tables[int(key.partition(":")[0])]["module"]
+    found: Counter[tuple[str, str]] = Counter()  # by the tables
+    for place, entry in result.connections.items():
+        target = tables[int(place.partition(":")[0])]["id"]
         for source, _, _ in entry.get("used", ()):
-            found[tables[source]["module"], target] += 1
+            found[tables[source]["id"], target] += 1
+    module = {table["id"]: table["module"] for table in tables}
     # The list of the FiM has no names of events in it, only their order says which one is meant
-    if (events := result.numbers.get("Overview.Events")) is not None:
-        for position in range(tables[events]["rows"]):
-            said = _said(result, events, position).values()
-            found["FiM", "Dem"] += sum(label == "blocks" for label, _ in said)
+    events, functions = "Overview.Events", "Overview.Functions"
+    if events in module and functions in module:
+        for position in range(tables[result.numbers[events]]["rows"]):
+            said = _said(result, result.numbers[events], position).values()
+            found[functions, events] += sum(label == "blocks" for label, _ in said)
+        module |= {events: "Dem", functions: "FiM"}
+    links: dict[tuple[str, str], list[dict]] = {}
+    for (a, b), count in found.most_common():
+        if module[a] != module[b] and count:
+            between = links.setdefault((module[a], module[b]), [])
+            between.append({"from": a, "to": b, "count": count})
     return [
-        {"from": a, "to": b, "count": count}
-        for (a, b), count in found.most_common()
-        if a != b and count
+        {"from": a, "to": b, "count": sum(t["count"] for t in between), "tables": between}
+        for (a, b), between in links.items()
     ]

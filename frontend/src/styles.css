@@ -1,6 +1,7 @@
 /*
  * Every color says something. Teal: chosen, or a way to somewhere else. Green: passed, or new. Red: a problem, or
  * gone. Amber: look at this, or changed.
+ * Blue and orange: only in the graph, for the arrows from the chosen one and for those to it.
  * No color stands alone: there is always a text or a sign that says the same.
  */
 :root {
@@ -154,7 +155,7 @@ kbd { padding: 1px 5px; background: var(--raised); border: 1px solid var(--line)
 .table-head { display: grid; gap: 6px; padding: 14px 18px 12px; }
 .table-head h1 { overflow-wrap: anywhere; }
 .table-head input { width: min(360px, 100%); }
-.table-body { display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--line); background: var(--plot); }
+.table-body { position: relative; display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--line); background: var(--plot); }
 .grid { flex: 1; min-width: 0; overflow: auto; }
 .grid-row { display: grid; grid-template-columns: var(--columns); min-width: 100%; border-bottom: 1px solid var(--line); }
 .grid-row > * { overflow: hidden; padding: 0 10px; line-height: 26px; text-overflow: ellipsis; white-space: nowrap; }
@@ -349,7 +350,7 @@ legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
   .split { grid-template-columns: minmax(0, 1fr); grid-template-rows: 200px minmax(0, 1fr); } .pane { border-right: 0; border-bottom: 1px solid var(--line); }
   .quick-parts { grid-template-columns: minmax(0, 1fr); grid-template-rows: 40% minmax(0, 1fr); } .quick-list { border-right: 0; border-bottom: 1px solid var(--line); }
   .details { position: fixed; inset: 48px 0 0; z-index: 5; width: auto; }
-  .graph-body { flex-direction: column; } .graph-body .details { position: static; flex: 0 1 45%; border-left: 0; border-top: 1px solid var(--line); }
+  .graph-body { flex-direction: column; } .graph-body .details { position: static; flex: 0 1 45%; border-left: 0; border-top: 1px solid var(--line); } .graph .canvas-legend { top: 6px; bottom: auto; }
 }
 
 .graph { display: flex; flex-direction: column; height: 100%; }
@@ -360,10 +361,19 @@ legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
 .canvas-box { position: relative; flex: 1; min-width: 0; background: var(--plot); }
 .canvas { position: absolute; inset: 0; overflow: clip; cursor: grab; touch-action: none; user-select: none; } .canvas.moving { cursor: grabbing; }
 .canvas-inside { position: absolute; transform-origin: 0 0; } .canvas-inside > svg { position: absolute; overflow: visible; }
-.canvas-node { position: absolute; transition: transform .25s; }
+.canvas-node { position: absolute; transition: transform .25s, opacity .15s; }
 .canvas-tools { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
-.canvas path.line, .canvas path.line-lit { fill: none; }
-.canvas path.line { stroke: var(--edge); opacity: .55; } .canvas path.line-lit { stroke: var(--on-text); stroke-width: 1.75; } #arrow { fill: var(--edge); } #arrow-lit { fill: var(--on-text); }
+.canvas-box { --out: #257de0; --in: #dd5f1e; } :root[data-theme='dark'] .canvas-box { --out: #338ced; --in: #e76624; }
+.canvas path.line { fill: none; stroke: var(--edge); opacity: .6; transition: opacity .15s; } .canvas path.line.way { stroke: var(--text); opacity: 1; }
+.canvas path.line.out { stroke: var(--out); opacity: 1; } .canvas path.line.in { stroke: var(--in); opacity: 1; }
+.canvas path.line.far { opacity: .15; } .canvas-node.far { opacity: .35; }
+.arrow { fill: var(--edge); } .arrow.out { fill: var(--out); } .arrow.in { fill: var(--in); } .arrow.way { fill: var(--text); }
+.canvas-legend { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 14px; padding: 3px 8px; background: var(--plot); border-radius: 4px; color: var(--text-2); pointer-events: none; }
+.canvas-legend span::before { display: inline-block; width: 18px; height: 3px; margin-right: 6px; border-radius: 2px; vertical-align: middle; content: ''; }
+.canvas-legend .out::before { background: var(--out); } .canvas-legend .in::before { background: var(--in); }
+.canvas-map { position: absolute; right: 12px; bottom: 52px; overflow: hidden; background: var(--plot); outline: 1px solid var(--line); border-radius: 2px; cursor: pointer; touch-action: none; }
+.canvas-map rect { fill: var(--edge); } .canvas-map .sight { fill: var(--on-text); fill-opacity: .12; stroke: var(--on-text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.graph-find { display: grid; gap: 8px; } .graph-way p { max-width: none; overflow-wrap: anywhere; } .between { margin: 2px 0 8px 12px; }
 .line-label { position: absolute; padding: 0 5px; background: var(--plot); border-radius: 4px; color: var(--on-text); font-size: 12.5px; white-space: nowrap; pointer-events: none; }
 .node { display: flex; align-items: stretch; height: 100%; background: var(--chrome); border: 1px solid var(--edge); border-radius: 6px; }
 .node.focus { background: var(--on-soft); border-color: var(--on-text); } .node.chosen { box-shadow: 0 0 0 2px var(--on-text); }
@@ -374,14 +384,18 @@ legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .canvas-node { transition: none; } }
 
 /* Only to look at while something is loaded. It has the color of text, because its color says nothing */
-.munch { --hole: var(--page); width: min(340px, 100%); margin: 0 auto; color: var(--strong); text-align: center; } .munch p { min-height: 1.4em; }
-.way .munch { --hole: var(--chrome); } .way .munch + p { text-align: center; }
+.loading { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
+.loading > p { max-width: 640px; overflow-wrap: anywhere; }
+.loading-small { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-2); }
+.over-grid { position: absolute; inset: 60px 0 0; display: flex; background: var(--plot); }
+.late { animation: late 0s .35s both; } @keyframes late { from { visibility: hidden; } to { visibility: visible; } }
+.munch { --hole: var(--plot); width: min(340px, 100%); margin: 0 auto; color: var(--strong); text-align: center; } .munch p { min-height: 1.4em; }
 .munch svg { display: block; width: 100%; fill: currentColor; }
 .munch text { font: 500 12px var(--mono); text-anchor: middle; }
 .munch-food rect { fill: var(--raised); stroke: var(--edge); } .munch-food text { fill: var(--text); }
 .munch-eyes { fill: var(--hole); transform-box: fill-box; transform-origin: center; }
 .munch .munch-burp { font-style: italic; fill: var(--text-2); }
-.small-munch { flex: none; width: 46px; } .top .munch { --hole: var(--top); color: var(--on-top); } .small-munch .munch-burp { display: none; }
+.small-munch { flex: none; width: 40px; margin: -4px 0; } .top .loading-small { color: var(--on-top); } .top .munch { --hole: var(--top); color: var(--on-top); } .small-munch .munch-burp { display: none; }
 .munch-food { transform: translateX(150px); animation: munch-food 6.6s linear infinite; }
 .munch-top { transform-origin: 34px 64px; animation: munch-bite 1.1s ease-in-out infinite; }
 .munch-body { transform-origin: 68px 100px; animation: munch-gulp 1.1s ease-in-out infinite; }
@@ -394,5 +408,4 @@ legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
 @keyframes munch-leg { from { transform: rotate(-16deg); } to { transform: rotate(16deg); } }
 @keyframes munch-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
 @keyframes munch-burp { 0%, 80% { opacity: 0; transform: translateY(12px) scale(.6); } 86% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translate(16px, -6px) rotate(8deg); } }
-.wait { animation: late 0s .35s both; } @keyframes late { from { visibility: hidden; } to { visibility: visible; } }
 @media (prefers-reduced-motion: reduce) { .munch * { animation: none; } .munch-food:not(:first-child) { display: none; } }
