@@ -78,16 +78,16 @@ def test_the_report_has_all_changes(client, uploads):
     assert "Changes_Test_BETA_to_Test_BETA.xlsx" in answer.headers["content-disposition"]
     book = openpyxl.load_workbook(io.BytesIO(answer.content))
     rows = list(book["Objects"].iter_rows(values_only=True))
-    assert rows[0][-2:] == ("Reviewed", "Comment")
+    assert rows[0][-3:] == ("Reviewed", "Comment", "Reviewed by")
     assert (
         "Diagnostic events", "Changed", "SteeringAngle_Timeout_3", None, None, "Dem_EvtParam_32",
-        "data2.EventPriority", "2", "9", None, None,
+        "data2.EventPriority", "2", "9", None, None, None,
     ) in rows  # fmt: skip
     assert any(r[1:5] == ("Renamed", "DTC_YawRate_9", "DTC_Rotation_9", "same DTC code")
                for r in rows)  # fmt: skip
     files = {r[0]: r for r in book["Source files"].iter_rows(values_only=True)}
     assert files[DEM][1] == "Changed" and "Dem_DDL.csv" not in files
-    summary = {r[0]: r[1:] for r in book["Summary"].iter_rows(values_only=True)}
+    summary = {r[0]: r[1:] for r in reversed(list(book["Summary"].iter_rows(values_only=True)))}
     assert summary["DTCs"][1] == 1
 
     document = Document(io.BytesIO(client.get(f"{base}/docx", params=query).content))

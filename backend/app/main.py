@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, SecretStr
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app import browse, compare, diff, github, projects, refresh, related, versions
+from app import browse, compare, diff, github, projects, refresh, related, reviews, versions
 from app.config import get_settings
 from app.errors import ToolError
 from app.export import Selection, changes, excel, json_file, word
@@ -87,6 +87,15 @@ class Refreshed(BaseModel):
 
 class Kept(BaseModel):
     kept: bool
+
+
+class Review(BaseModel):
+    kind: str = Field(max_length=200)  # the ID of a table, "files" or "settings"
+    subject: str = Field(max_length=1000)
+    print: str = Field(pattern="^[0-9a-f]{16}$")
+    state: Literal["", "ok", "bad"] = ""
+    comment: str = Field(default="", max_length=2000)
+    by: str = Field(default="", max_length=80)  # as they call themselves: there is no login
 
 
 class Read(BaseModel):
@@ -422,8 +431,9 @@ def get_comparison(results: Pair) -> dict:
 
 @router.get("/projects/{project_id}/compare/objects")
 def get_differences(
-    results: Pair, id: str, q: str = "", state: Literal["", *compare.STATES] = "",
-    offset: Offset = 0, limit: Limit = 100,
+    project_id: str, results: Pair, id: str, q: str = "",
+    state: Literal["", *compare.STATES] = "", review: Literal["", "ok", "bad", "open"] = "",
+    offset: Offset = 0, limit: Limit = 100, other: str = "",
 ) -> dict:  # fmt: skip
     """The objects of one kind that are not the same, with each value that is different."""
     if not any(t["id"] == id and t["groups"] for r in results for t in r.index["tables"]):
@@ -433,7 +443,32 @@ def get_differences(
         entry for entry in compare.differences(*results, id)[0]
         if state in ("", entry["state"]) and all(w in _searched(entry) for w in words)
     ]  # fmt: skip
+    if review:
+        known = reviews.by_print(_reviews(project_id, results, other))
+        states = [known.get((id, entry["print"]), {}).get("state") or "open" for entry in found]
+        found = [entry for entry, is_now in zip(found, states) if is_now == review]
     return {"total": len(found), "rows": found[offset : offset + limit]}
+
+
+def _reviews(project_id: str, results: tuple[Result, Result], other: str) -> list[dict]:
+    """They are kept with the later side."""
+    return reviews.of_variant(other or project_id, results[1].index["variant"]["id"])
+
+
+@router.get("/projects/{project_id}/compare/reviews")
+def get_reviews(project_id: str, results: Pair, other: str = "") -> dict:
+    found = _reviews(project_id, results, other)
+    return {"reviews": found, "counts": reviews.counts(*results, found)}
+
+
+@router.put("/projects/{project_id}/compare/reviews")
+def save_reviews(
+    project_id: str, results: Pair, body: Annotated[list[Review], Field(max_length=1000)],
+    other: str = "",
+) -> dict:  # fmt: skip
+    variant = results[1].index["variant"]["id"]
+    reviews.save(other or project_id, variant, [r.model_dump() for r in body])
+    return get_reviews(project_id, results, other)
 
 
 @router.get("/projects/{project_id}/compare/files")
@@ -470,7 +505,7 @@ def export_comparison(
         Selection(projects.load(id), result)
         for id, result in zip((project_id, other or project_id), results)
     ]
-    found = changes.Changes(*sides)
+    found = changes.Changes(*sides, reviews.by_print(_reviews(project_id, results, other)))
     names = "_to_".join(f"{side.project['name']}_{side.variant}" for side in sides)
     return _document(lambda path: REPORTS[kind](found, path), kind, f"Changes_{names}")
 
