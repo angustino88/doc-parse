@@ -36,7 +36,7 @@ def files(one: Result, two: Result) -> dict:
         found.append({
             "id": id, "name": id.partition(":")[2], "a": a.get(id), "b": b.get(id),
             "report": id.lower().endswith(".csv"),  # not always written again with the code
-            "print": _print(*paths),
+            "print": _print(one, a.get(id), two, b.get(id)),
             "state": "gone" if id not in b else "new" if id not in a else "changed",
             "all": _count(one, a.get(id), two, b.get(id), False),
             "code": _count(one, a.get(id), two, b.get(id), True),
@@ -153,10 +153,13 @@ def _equal(a: Path, b: Path) -> bool:
     return a.stat().st_size == b.stat().st_size and a.read_bytes() == b.read_bytes()
 
 
-def _print(*paths: Path | None) -> str:
-    """Another one as soon as one of the two files changes."""
-    sums = [hashlib.sha256(p.read_bytes()).hexdigest() if p else "-" for p in paths]
-    return hashlib.sha256(" ".join(sums).encode()).hexdigest()[:16]
+def _print(one: Result, a: str | None, two: Result, b: str | None) -> str:
+    """Another one if the code has another difference. The date of the generator is none."""
+    for code in (True, False):
+        lines = [f"{s}{text}" for s, _, _, text in _lines(one, a, two, b, code) if s != " "]
+        if lines:
+            break
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:16]
 
 
 def _count(one: Result, a: str | None, two: Result, b: str | None, code: bool) -> dict:

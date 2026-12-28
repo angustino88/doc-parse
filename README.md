@@ -46,7 +46,7 @@ Links to the project stay the same.
 - **Version 3** at the top lists all of them, to open one or to see what changed since then. The last 10 stay
   (`KEEP_VERSIONS`). Tick **Keep** for one that must stay longer, such as a release. A file that did not change needs
   no room on the disk again.
-- A file or object that was ticked off as reviewed loses its mark when it changed.
+- A review stays as long as the difference is the same one, see **Review** below.
 
 Every folder inside a folder `gen` is one variant:
 
@@ -103,14 +103,22 @@ another number of rows, and settings with another value.
 Its tab **Source code** has the changed files line by line. Each changed line says which event, DTC or signal it
 is about. The date that a generator writes into each file would hide what matters, so changes in comments and
 spaces are left out at first, and the page says how many files have only such changes. But a comment can have the
-name of a row: untick **Ignore comments and spaces** to see them all. Files and objects can be ticked off as
-reviewed. These marks are only in your browser, other people do not see them.
+name of a row: untick **Ignore comments and spaces** to see them all.
+
+**Review**: each object, file and setting that differs can be marked as **OK** or **Not OK**, with a comment and your
+name. Everybody who opens the page sees it, and it is in the report. Objects can be filtered by what is still open
+or not OK. A review is for the difference that you saw:
+
+- It stays after a refresh, also if the generator wrote another date or an object got another number because one
+  came before it.
+- If the difference is another one, it is open again, and the page shows what was said before.
+- It belongs to the project on the right side (**To**), for all of its versions, and is deleted with it.
 
 On the first page, tick two projects to compare them.
 
 **Report** at the top of **Changes** makes a document of the comparison. Excel has each difference in a line of its
-own, with empty columns for the result of the review. Word has the same to read, with the first 60 of each kind
-(`WORD_ROWS`). Both say what was not compared.
+own, with the result of the review, the comment and the name. Word has the same to read, with the first 60 of each
+kind (`WORD_ROWS`). Both say what was not compared.
 
 ## Objects: linked across the files
 
@@ -177,13 +185,13 @@ may write to, such as `--user "$(id -u)" -v "$PWD/out:/out"`.
 
 ## Who can see what
 
-**There is no login.** Everybody who can open the page can see, download and delete all projects. That is
+**There is no login.** Everybody who can open the page can see, download and delete all projects, and change all
+reviews. The name in a review is what somebody typed, so it is no signature. That is
 why it only listens on this PC (`BIND_ADDRESS=127.0.0.1`). For more people, put it behind a proxy
 that has a login and HTTPS, and set `ALLOWED_HOSTS` to the name of the page.
 
 Uploaded code stays in the Docker volume `doc-parse_data` until its project is deleted, also the code of earlier
-versions. A token for GitHub
-is used once, kept only in the memory, and never written to the disk or the log.
+versions. A token for GitHub is used once, kept only in the memory, and never written to the disk or the log.
 
 ## Develop
 
@@ -210,6 +218,7 @@ Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` 
 | `related.py` | What uses an object, and its name in all files |
 | `compare.py`, `diff.py` | What is different in two variants or two uploads: in the objects, and in the lines of the files |
 | `browse.py` | The source files, the search in them, and what a line is about |
+| `reviews.py` | What people say about the differences |
 | `export/` | Excel, Word and JSON, and the report of a comparison |
 | `cli.py` | The command line |
 | `intake.py`, `github.py` | Uploads and downloads, with their limits |

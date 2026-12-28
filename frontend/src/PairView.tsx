@@ -1,9 +1,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { call, type Index, type Page, type Project, type Row, search, type Table, type Variant, variantPath } from './api'
+import { type Changed, call, type Index, type Page, type Project, type Row, search, type Table, type Variant, variantPath } from './api'
 import { CellText, Sources } from './ObjectView'
 import { PairCode } from './PairCode'
 import { ChooseOther, inOrder, isBefore, useOther } from './Other'
+import { useReviews, Verdict } from './reviews'
 import { go, href, type Route, tableHref } from './route'
 import { pairs, placesOf, topicsOf, type Value } from './topics'
 import { Arrow, Breakable, ErrorText, number } from './ui'
@@ -64,6 +65,11 @@ export function PairView({ path, route, data, table, project, variant, position,
         </div>
       </div>
       <ErrorText error={two.error ?? index.error} />
+      {b && elsewhere && other.project && other.variant && (
+        <PairReview kind={table.id} {...(older
+          ? { from: { project: other.project.id, variant: other.variant.id, row: b }, to: { project: project.id, variant: variant.id, row: a } }
+          : { from: { project: project.id, variant: variant.id, row: a }, to: { project: other.project.id, variant: other.variant.id, row: b } })} />
+      )}
       {otherData && !otherTable && <p className="empty">The other variant has no such objects.</p>}
       {elsewhere && to === null && namesake.data && found === undefined && <p className="muted">There is no {a.n} in the other variant. Choose another one.</p>}
       {b && otherTable && otherData && (
@@ -78,6 +84,21 @@ export function PairView({ path, route, data, table, project, variant, position,
       )}
     </div>
   )
+}
+
+interface End { project: string; variant: string; row: Row }
+
+/** The same review as in the list of changes, if it is one of these changes. */
+function PairReview({ kind, from, to }: { kind: string; from: End; to: End }) {
+  const query = { a: from.variant, b: to.variant, other: to.project }
+  const reviews = useReviews(from.project, query)
+  const found = useQuery({
+    queryKey: ['compare', from.project, query, 'one', kind, from.row.n],
+    queryFn: () => call<Page<Changed>>(`/projects/${from.project}/compare/objects${search({ ...query, id: kind, q: from.row.n, limit: 1000 })}`),
+    staleTime: Infinity,
+  })
+  const entry = found.data?.rows.find((r) => r.a === from.row.p && r.b === to.row.p)
+  return entry ? <section className="pair-review" aria-label="Review"><strong>Review</strong><Verdict key={entry.print} reviews={reviews} kind={kind} entry={entry} name={entry.name} /></section> : null
 }
 
 /** Finds the other object by its name. */

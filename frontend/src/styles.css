@@ -221,10 +221,16 @@ kbd { padding: 1px 5px; background: var(--raised); border: 1px solid var(--line)
 .tabs { display: flex; flex-wrap: wrap; gap: 0 4px; border-bottom: 1px solid var(--line); }
 .tabs a { padding: 8px 12px; border-bottom: 2px solid transparent; color: var(--text-2); font-weight: 500; }
 .tabs a:hover { color: var(--text); text-decoration: none; } .tabs [aria-current] { border-color: var(--on-text); color: var(--on-text); }
+.verdict { display: grid; gap: 4px; justify-items: start; min-width: 0; } .verdict .line { flex-wrap: nowrap; } .verdict p { margin: 0; overflow-wrap: anywhere; } .verdict .said { white-space: pre-wrap; }
+.verdict .switch button { height: 24px; padding: 0 9px; font-size: 12.5px; } .verdict .quiet { height: 24px; padding: 0 6px; font-size: 12.5px; }
+.verdict .yes[aria-pressed='true'] { background: var(--good-soft); border-color: var(--good); color: var(--good); } .verdict .no[aria-pressed='true'] { background: var(--critical-soft); border-color: var(--critical); color: var(--critical); }
+.write { display: grid; gap: 6px; width: min(420px, 100%); } .write textarea { width: 100%; padding: 6px 8px; background: var(--plot); border: 1px solid var(--line); border-radius: 4px; color: var(--text); font: inherit; resize: vertical; } .write .line { flex-wrap: wrap; } .write input { flex: 1; min-width: 120px; }
+.review-cell { width: 27%; min-width: 230px; } .pair-review { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 10px 14px; background: var(--plot); border: 1px solid var(--line); border-radius: 6px; } .pair-review .verdict { flex: 1; }
+.mark-ok { color: var(--good); } .mark-bad { color: var(--critical); } .mark-open { color: var(--text-2); }
 .chip { padding: 1px 8px; border-radius: 9px; background: var(--raised); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
 .chip.changed { background: var(--warning-soft); color: var(--warning); } .chip.renamed { background: var(--on-soft); } .chip.new { background: var(--good-soft); color: var(--good); } .chip.gone { background: var(--critical-soft); color: var(--critical); }
 .plain .tick { width: 36px; color: var(--text-2); text-align: center; } .plain .tick input { margin: 3px 0 0; }
-.plain .done > :not(.tick) { opacity: .55; }
+.plain .done > :not(.review-cell) { opacity: .55; }
 
 .code-comment { color: var(--text-2); font-style: italic; } .code-text { color: var(--good); } .code-number { color: #9a3f00; }
 .code-word { color: #7a3e9d; } .code-directive { color: #7a3e9d; } .code-constant { color: #1d5fa8; }

@@ -1,15 +1,16 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Fragment, useState } from 'react'
+import { Fragment, type ReactNode, useState } from 'react'
 import { type ChangedFile, type ChangedFiles, call, type DiffLine, type FileDiff, search, type Thing } from './api'
 import { CodeText } from './Code'
 import type { Sides } from './Compare'
 import { changedParts, type Range } from './highlight'
-import { useReviewed } from './reviewed'
+import { type Reviews, Verdict } from './reviews'
 import { go, href, tableHref } from './route'
+import { type State, WORDS } from './said'
 import { ErrorText, number, plural, SearchField, STATES } from './ui'
 
 const WHOLE = 1_000_000
-const mark = (file: ChangedFile) => `file ${file.id} ${file.print}`
+const entry = ({ id, print }: ChangedFile) => ({ subject: id, print })
 
 /** Remembers how somebody likes to look at it. */
 export function useChoice(key: string, first: boolean): [boolean, (value: boolean) => void] {
@@ -24,13 +25,13 @@ export const useFiles = ({ project, query }: Sides) => useQuery({
   staleTime: Infinity,
 })
 
-export function Files({ sides }: { sides: Sides }) {
+export function Files({ sides, reviews }: { sides: Sides; reviews: Reviews }) {
   const { route } = sides
   const found = useFiles(sides)
   const [code, setCode] = useChoice('diff-code', true)
   const [reports, setReports] = useChoice('diff-reports', false)
   const [words, setWords] = useState('')
-  const { done, toggle } = useReviewed(sides.key)
+  const state = (f: ChangedFile): State => reviews.of('files', entry(f))?.state ?? ''
   if (!found.data) return found.error ? <ErrorText error={found.error} /> : <p className="muted">Comparing the files…</p>
   const size = (f: ChangedFile) => (code ? f.code : f.all)
   const known = found.data.files.filter((f) => reports || !f.report)
@@ -40,8 +41,8 @@ export function Files({ sides }: { sides: Sides }) {
   const files = real.filter((f) => f.name.toLowerCase().includes(words.toLowerCase()))
   const chosen = files.find((f) => f.id === route.query.get('file')) ?? files[0]
   const to = (id: string) => sides.page({ tab: 'files', file: id })
-  const reviewed = real.filter((f) => done.has(mark(f))).length
-  const next = chosen && files.slice(files.indexOf(chosen) + 1).find((f) => !done.has(mark(f)))
+  const reviewed = real.filter(state).length
+  const next = chosen && files.slice(files.indexOf(chosen) + 1).find((f) => !state(f))
   return (
     <div className="review">
       <aside className="review-list" aria-label="Changed files">
@@ -49,13 +50,13 @@ export function Files({ sides }: { sides: Sides }) {
         <label className="check"><input type="checkbox" checked={code} onChange={(e) => setCode(e.target.checked)} />Ignore comments and spaces</label>
         <label className="check" title="They can be older than the code"><input type="checkbox" checked={!reports} onChange={(e) => setReports(!e.target.checked)} />Ignore CSV reports</label>
         <div>
-          <p className="muted small">{number(reviewed)} of {plural(real.length, 'changed file')} reviewed, {number(found.data.same)} the same</p>
+          <p className="muted small">{number(reviewed)} of {plural(real.length, 'changed file')} reviewed{real.some((f) => state(f) === 'bad') && `, ${number(real.filter((f) => state(f) === 'bad').length)} not OK`}, {number(found.data.same)} the same</p>
           <progress value={reviewed} max={real.length || 1} />
         </div>
         <ul>
           {files.map((f) => (
             <li key={f.id} className={f === chosen ? 'current' : undefined}>
-              <input type="checkbox" checked={done.has(mark(f))} onChange={() => toggle(mark(f))} aria-label={`${f.name} is reviewed`} title="Reviewed (only in this browser)" />
+              <span className={`mark-${state(f) || 'open'}`} role="img" aria-label={WORDS[state(f)] || 'Open'} title={WORDS[state(f)] || 'Open'}>{{ ok: '✓', bad: '✗', '': '○' }[state(f)]}</span>
               <a href={to(f.id)} title={f.b ?? f.a ?? ''} aria-current={f === chosen || undefined}><span className="name">{f.name.slice(f.name.lastIndexOf('/') + 1)}</span></a>
               {f.state !== 'changed' && <span className={`chip ${f.state}`}>{STATES[f.state]}</span>}
               <Size {...size(f)} />
@@ -66,8 +67,8 @@ export function Files({ sides }: { sides: Sides }) {
         {left > 0 && <p className="muted small">{plural(left, 'CSV report')} {left === 1 ? 'differs' : 'differ'} too. <button className="link" onClick={() => setReports(true)}>Show</button></p>}
       </aside>
       {chosen ? (
-        <Diff key={`${chosen.id} ${code}`} sides={sides} file={chosen} code={code} reviewed={done.has(mark(chosen))}
-          onReviewed={() => { const was = done.has(mark(chosen)); toggle(mark(chosen)); if (!was && next) go(to(next.id)) }} />
+        <Diff key={`${chosen.id} ${code}`} sides={sides} file={chosen} code={code}
+          review={<Verdict key={chosen.print} reviews={reviews} kind="files" entry={entry(chosen)} name={chosen.name} onOk={() => { if (next) go(to(next.id)) }} />} />
       ) : <p className="empty">{real.length ? 'No file has this in its name.' : quiet ? 'The code is the same. Only comments or spaces changed.' : left ? 'The code is the same. Only CSV reports differ.' : 'All files are the same.'}</p>}
     </div>
   )
@@ -82,7 +83,7 @@ export const Layout = ({ split, onChange }: { split: boolean; onChange: (split: 
   </div>
 )
 
-function Diff({ sides, file, code, reviewed, onReviewed }: { sides: Sides; file: ChangedFile; code: boolean; reviewed: boolean; onReviewed: () => void }) {
+function Diff({ sides, file, code, review }: { sides: Sides; file: ChangedFile; code: boolean; review: ReactNode }) {
   const [split, setSplit] = useChoice('diff-split', false)
   const [whole, setWhole] = useState(false)
   const found = useInfiniteQuery({
@@ -104,9 +105,9 @@ function Diff({ sides, file, code, reviewed, onReviewed }: { sides: Sides; file:
           <span className="spacer" />
           <Layout split={split} onChange={setSplit} />
           <label className="check"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} />Whole file</label>
-          <button className={reviewed ? '' : 'primary'} onClick={onReviewed}>{reviewed ? '✓ Reviewed' : 'Mark as reviewed'}</button>
         </div>
         <p className="small muted">Open {file.a && <a href={open('a')}>{sides.names[0]}</a>}{file.a && file.b && ' or '}{file.b && <a href={open('b')}>{sides.names[1]}</a>}</p>
+        {review}
       </header>
       <ErrorText error={found.error} />
       {found.isPending && <p className="empty">Comparing…</p>}

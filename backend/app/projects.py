@@ -5,6 +5,7 @@
     <data>/<id>/source/         the useful files
     <data>/<id>/update/         new versions of them that are not complete yet, see refresh.py
     <data>/<id>/results/<v>/    what was read, see output.py
+    <data>/<id>/reviews.json    what people say about differences, see reviews.py
     <data>/<id>/versions/<n>/   the same again, from before a refresh, see versions.py
 
 Only one side writes project.json at a time: the API until the work starts, then the work.

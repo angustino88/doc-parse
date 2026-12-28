@@ -60,10 +60,13 @@ def summary(one: Result, two: Result, most: int | None = MOST_MACROS) -> dict:
         })  # fmt: skip
     settings = [_settings(r) for r in (one, two)]
     macros = [
-        {"module": key[0], "name": key[1], "a": settings[0].get(key), "b": settings[1].get(key)}
+        {
+            "module": key[0], "name": key[1], "a": settings[0].get(key), "b": settings[1].get(key),
+            "print": _hash([key, settings[0].get(key), settings[1].get(key)]),
+        }
         for key in {**settings[0], **settings[1]}
         if settings[0].get(key) != settings[1].get(key)
-    ]
+    ]  # fmt: skip
     return {
         "objects": objects, "tables": tables,
         "macros": macros[:most], "macros_total": len(macros),
@@ -108,7 +111,9 @@ def _differences(
         if key in b.places:
             other = b.places[key]
             if changes := _changes(place, other, compared, sides):
-                found["changed"].append(_entry("changed", a.label(place), place, other, changes))
+                found["changed"].append(
+                    _entry("changed", key, a.label(place), place, other, changes)
+                )
     gone = {key: place for key, place in a.places.items() if key not in b.places}
     new = {key: place for key, place in b.places.items() if key not in a.places}
     renamed = _renamed(id, gone, new, compared, sides)
@@ -118,28 +123,35 @@ def _differences(
             other = new.pop(to)
             changes = _changes(place, other, compared, sides)
             found["renamed"].append(
-                _entry("renamed", a.label(place), place, other, changes)
+                _entry("renamed", to, a.label(place), place, other, changes)
                 | {"to": b.label(other), "why": why}
             )
         else:
-            found["gone"].append(_entry("gone", a.label(place), place, None, []))
-    found["new"] = [_entry("new", b.label(place), None, place, []) for place in new.values()]
+            found["gone"].append(_entry("gone", key, a.label(place), place, None, []))
+    found["new"] = [
+        _entry("new", key, b.label(place), None, place, []) for key, place in new.items()
+    ]  # fmt: skip
     entries = [entry for state in STATES for entry in found[state]]
     for entry in entries:
-        entry["print"] = _print(a.values(entry["a"]), b.values(entry["b"]))
+        entry["print"] = _hash(
+            [side.values(entry[name], compared) for side, name in ((a, "a"), (b, "b"))]
+        )
     return entries, list(missing.values())
 
 
-def _print(*sides: list | None) -> str:
-    """Another one as soon as any value of the object changes, also one that both sides share."""
-    return hashlib.sha256(orjson.dumps(sides, default=str)).hexdigest()[:16]
+def _hash(values: list) -> str:
+    """The print of a difference: a review is only for the one that somebody has seen."""
+    return hashlib.sha256(orjson.dumps(values, default=str)).hexdigest()[:16]
 
 
 type _Key = tuple[str, str, int]  # of an object: name, direction, and which one of these
 
 
-def _entry(state: str, name: str, a: int | None, b: int | None, changes: list[dict]) -> dict:
-    return {"state": state, "name": name, "a": a, "b": b, "changes": changes}
+def _entry(
+    state: str, key: _Key, name: str, a: int | None, b: int | None, changes: list[dict]
+) -> dict:  # fmt: skip
+    subject = " ".join(str(part) for part in key if part)  # the same one after a refresh
+    return {"state": state, "subject": subject, "name": name, "a": a, "b": b, "changes": changes}
 
 
 def _changes(
@@ -254,11 +266,23 @@ class _Side:
         row = self.rows[place]
         return row["n"] or f"No. {row['i']}"
 
-    def values(self, place: int | None) -> list | None:
+    def values(self, place: int | None, compared: list[tuple[str, str]]) -> list | None:
+        """The name and all values, without numbers that only say what came before."""
         if place is None:
             return None
-        cells = self.rows[place]["c"]
-        return [self.rows[place]["n"], [(c["r"], c.get("v")) if c else None for c in cells]]
+        return [self.rows[place]["n"], [self._stable(self.cell(place, *c)) for c in compared]]
+
+    def _stable(self, cell: dict | None) -> object:
+        """What _same looks at."""
+        if cell is None:
+            return None
+        if "links" in cell:
+            return sorted(cell["v"])
+        if cell.get("s"):
+            return [cell["r"], None if _NUMBERS.search(cell["r"]) else cell.get("v")]
+        if "to" in cell and (name := self.target(cell)):
+            return name
+        return cell["r"] if cell.get("v") is None else cell["v"]
 
     def identities(self, columns: tuple[str, ...]) -> dict[int, tuple | None]:
         """For each object the values that it keeps with another name, if it has them."""

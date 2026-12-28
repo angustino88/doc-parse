@@ -19,6 +19,10 @@ for kind in xlsx docx json; do
   curl --fail --silent -o "/tmp/doc-parse-example.$kind" "$api/projects/$id/variants/beta/export/$kind"
   test -s "/tmp/doc-parse-example.$kind"
 done
+said='[{"kind": "Overview.Events", "subject": "TEST", "print": "0123456789abcdef", "state": "ok"}]'
+curl --fail --silent -o /dev/null -H "Origin: $page" -H 'Content-Type: application/json' -X PUT -d "$said" \
+  "$api/projects/$id/compare/reviews?a=alpha&b=beta"
+curl --fail --silent "$api/projects/$id/compare/reviews?a=alpha&b=beta" | grep -q TEST
 for kind in xlsx docx; do
   curl --fail --silent -o "/tmp/doc-parse-changes.$kind" "$api/projects/$id/compare/export/$kind?a=alpha&b=beta"
   test -s "/tmp/doc-parse-changes.$kind"

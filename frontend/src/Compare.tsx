@@ -3,7 +3,7 @@ import { Fragment, useState } from 'react'
 import { type Change, type Changed, call, type Difference, type Kind, type Page, type Project, reportAddress, search, type Variant } from './api'
 import { ChooseOther, familyOf, inOrder, isBefore, useOther } from './Other'
 import { Files, useFiles } from './Files'
-import { useReviewed } from './reviewed'
+import { type Reviews, useReviews, Verdict } from './reviews'
 import { go, href, type Route, tableHref } from './route'
 import { labelIn } from './topics'
 import { Arrow, Breakable, ErrorText, number, plural, SearchField, STATES } from './ui'
@@ -34,6 +34,7 @@ export function Compare({ project, variant, route }: { project: Project; variant
     staleTime: Infinity,
   })
   const files = useFiles(sides)
+  const reviews = useReviews(from.project?.id, query)
   if (!other.loaded) return <ErrorText error={other.error} />
   if (!other.variant) return <div className="page"><h1>Changes</h1><p className="muted">This needs a second variant that was read. Upload other files on the first page, or choose another variant of this upload at the top.</p></div>
   const tab = route.query.get('tab') ?? 'objects'
@@ -65,11 +66,11 @@ export function Compare({ project, variant, route }: { project: Project; variant
       <nav className="tabs" aria-label="Kinds of changes">
         {tabs.map(([name, title, count]) => <a key={name} href={sides.page({ tab: name })} aria-current={tab === name ? 'page' : undefined}>{title} {count !== undefined && <span className="badge">{number(count)}</span>}</a>)}
       </nav>
-      <ErrorText error={result.error} />
-      {tab === 'files' ? <Files key={sides.key} sides={sides} /> : result.isPending ? <p className="muted">Comparing…</p> : result.data && (
-        tab === 'settings' ? <Settings data={result.data} names={sides.names} />
+      <ErrorText error={result.error ?? reviews.error} />
+      {tab === 'files' ? <Files key={sides.key} sides={sides} reviews={reviews} /> : result.isPending ? <p className="muted">Comparing…</p> : result.data && (
+        tab === 'settings' ? <Settings data={result.data} names={sides.names} reviews={reviews} />
           : tab === 'tables' ? <Tables data={result.data} names={sides.names} />
-          : <Objects kinds={result.data.objects} sides={sides} />)}
+          : <Objects kinds={result.data.objects} sides={sides} reviews={reviews} />)}
     </div>
   )
 }
@@ -77,7 +78,7 @@ export function Compare({ project, variant, route }: { project: Project; variant
 const differing = (k: Kind) => (Object.keys(STATES) as Change[]).reduce((all, state) => all + k[state], 0)
 const has = (text: string, words: string) => words.toLowerCase().split(/\s+/).every((word) => text.toLowerCase().includes(word))
 
-function Settings({ data, names }: { data: Difference; names: [string, string] }) {
+function Settings({ data, names, reviews }: { data: Difference; names: [string, string]; reviews: Reviews }) {
   const [words, setWords] = useState('')
   const macros = data.macros.filter((m) => has(`${m.module} ${m.name}`, words))
   const none = <span className="muted">not there</span>
@@ -85,9 +86,10 @@ function Settings({ data, names }: { data: Difference; names: [string, string] }
   return (
     <>
       <div className="tools"><SearchField value={words} onChange={setWords} label="Filter by name" /><span className="muted">{plural(macros.length, 'define')} with another value</span></div>
-      <table className="plain"><thead><tr><th>Module</th><th>Name</th>{names.map((n) => <th key={n}>{n}</th>)}</tr></thead>
+      <table className="plain"><thead><tr><th>Module</th><th>Name</th>{names.map((n) => <th key={n}>{n}</th>)}<th>Review</th></tr></thead>
         <tbody>{macros.slice(0, 500).map((m) => (
-          <tr key={`${m.module}.${m.name}`}><td>{m.module}</td><td className="mono">{m.name}</td><td className="mono">{m.a ?? none}</td><td className="mono">{m.b ?? none}</td></tr>
+          <tr key={`${m.module}.${m.name}`}><td>{m.module}</td><td className="mono">{m.name}</td><td className="mono">{m.a ?? none}</td><td className="mono">{m.b ?? none}</td>
+            <td><Verdict reviews={reviews} kind="settings" entry={{ subject: `${m.module}.${m.name}`, print: m.print }} name={m.name} /></td></tr>
         ))}</tbody></table>
       {macros.length > 500 && <p className="muted">These are the first 500 of {number(data.macros_total)}. Filter by name to see others.</p>}
     </>
@@ -113,46 +115,53 @@ function Tables({ data, names }: { data: Difference; names: [string, string] }) 
   )
 }
 
-/** Both variants, and how the page calls them. The key is for what was reviewed of this pair. */
+/** Both variants, and how the page calls them. */
 export interface Sides { project: string; query: Record<string, string | undefined>; route: Route; other: Route; key: string; names: [string, string]
   /** Addresses of this comparison, and of two of its objects: the one before and the one after */
   page: (values: Record<string, string | undefined>) => string; pair: (id: string, a: number, b: number) => string }
 
-function Objects({ kinds, sides }: { kinds: Kind[]; sides: Sides }) {
+function Objects({ kinds, sides, reviews }: { kinds: Kind[]; sides: Sides; reviews: Reviews }) {
   const { route } = sides
   const differs = (k: Kind) => differing(k) > 0
   const asked = kinds.find((k) => k.id === route.query.get('id'))
   const chosen = asked ?? kinds.find((k) => k.id === 'Overview.Events' && differs(k)) ?? kinds.find(differs)
   const state = asked ? route.query.get('state') ?? '' : ''
-  const to = (id: string, only?: string) => sides.page({ id, state: only })
+  const review = asked ? route.query.get('review') ?? '' : ''
+  const to = (id: string, only?: string, said?: string) => sides.page({ id, state: only, review: said })
   return (
     <>
       <p className="muted">Found again by their name. A number that only moved, because another object came before it, is no change. One with another name counts as renamed if it kept its DTC code, its CAN ID or its persistent ID, or if its name and its values are close.</p>
       <table className="plain counts">
-        <thead><tr><th>Kind</th>{Object.values(STATES).map((text) => <th key={text} className="right">{text}</th>)}<th className="right">Same</th></tr></thead>
+        <thead><tr><th>Kind</th>{Object.values(STATES).map((text) => <th key={text} className="right">{text}</th>)}<th className="right">Same</th><th className="right">Reviewed</th></tr></thead>
         <tbody>{kinds.map((k) => (
           <tr key={k.id} className={k.id === chosen?.id ? 'current' : undefined}>
             <td>{differs(k) ? <a href={to(k.id)} aria-current={k.id === chosen?.id || undefined}>{k.title}</a> : k.title}</td>
             {(Object.keys(STATES) as Change[]).map((s) => <td key={s} className="right">{k[s] ? <a href={to(k.id, s)}>{number(k[s])}</a> : <span className="muted">0</span>}</td>)}
             <td className="right muted">{number(k.same)}</td>
+            <td className="right">{differs(k) ? <Done said={reviews.counts[k.id]} all={differing(k)} bad={to(k.id, undefined, 'bad')} /> : null}</td>
           </tr>
         ))}</tbody>
       </table>
-      {chosen && <Changes key={`${chosen.id} ${state}`} kind={chosen} state={state} sides={sides} />}
+      {chosen && <Changes key={`${chosen.id} ${state} ${review}`} kind={chosen} state={state} review={review} sides={sides} reviews={reviews} to={(said) => to(chosen.id, state, said)} />}
     </>
   )
 }
 
-function Changes({ kind, state, sides }: { kind: Kind; state: string; sides: Sides }) {
+const Done = ({ said = { ok: 0, bad: 0 }, all, bad }: { said?: { ok: number; bad: number }; all: number; bad: string }) => (
+  <>{said.bad > 0 && <><a className="error-text" href={bad}>{number(said.bad)} not OK</a>{', '}</>}<span className="muted">{number(said.ok + said.bad)} of {number(all)}</span></>
+)
+const REVIEWS = { '': 'All', open: 'Open', bad: 'Not OK', ok: 'OK' }
+
+function Changes({ kind, state, review, sides, reviews, to }: { kind: Kind; state: string; review: string; sides: Sides; reviews: Reviews; to: (review: string) => string }) {
   const [q, setQ] = useState('')
   const [limit, setLimit] = useState(STEP)
   const found = useQuery({
-    queryKey: ['compare', sides.project, sides.query, kind.id, state, q, limit],
-    queryFn: () => call<Page<Changed>>(`/projects/${sides.project}/compare/objects${search({ ...sides.query, id: kind.id, state, q, limit })}`),
+    // With a filter for the reviews, each new one changes the list
+    queryKey: ['compare', sides.project, sides.query, kind.id, state, q, limit, review, review && JSON.stringify(reviews.counts[kind.id])],
+    queryFn: () => call<Page<Changed>>(`/projects/${sides.project}/compare/objects${search({ ...sides.query, id: kind.id, state, review, q, limit })}`),
     placeholderData: keepPreviousData,
     staleTime: Infinity,
   })
-  const { done, toggle } = useReviewed(sides.key)
   const rows = found.data?.rows ?? []
   const only = (side: 'a' | 'b') => kind.missing.filter((m) => m.only === side).map((m) => m.symbol).join(', ')
   return (
@@ -160,21 +169,22 @@ function Changes({ kind, state, sides }: { kind: Kind; state: string; sides: Sid
       <div className="tools">
         <h3>{kind.title}{state && `: ${STATES[state as Change]?.toLowerCase()}`}</h3>
         <SearchField value={q} onChange={(text) => { setQ(text); setLimit(STEP) }} label="Filter by name or value" />
-        <span className="muted">{found.data && plural(found.data.total, 'object')}{rows.some((r) => done.has(mark(kind.id, r))) && `, ${number(rows.filter((r) => done.has(mark(kind.id, r))).length)} reviewed`}</span>
+        <div className="switch" role="group" aria-label="Reviewed">{Object.entries(REVIEWS).map(([key, text]) => <button key={key} aria-pressed={review === key} onClick={() => go(to(key), true)}>{text}</button>)}</div>
+        <span className="muted">{found.data && plural(found.data.total, 'object')}</span>
       </div>
       {only('a') && <p className="warned small">Not compared, because only the first one has it: {only('a')}.</p>}
       {only('b') && <p className="warned small">Not compared, because only the second one has it: {only('b')}.</p>}
       <ErrorText error={found.error} />
-      {found.data?.total === 0 && <p className="empty">Nothing that differs has this.</p>}
+      {found.data?.total === 0 && <p className="empty">{review && !q ? `Nothing here is ${REVIEWS[review as keyof typeof REVIEWS].replace(/^[ON](?=[a-z])/, (c) => c.toLowerCase())}.` : 'Nothing that differs has this.'}</p>}
       {rows.length > 0 && (
         <table className="plain">
-          <thead><tr><th className="tick" title="Reviewed (only in this browser)">✓</th><th>Name</th><th>State</th><th>Differences</th></tr></thead>
+          <thead><tr><th>Name</th><th>State</th><th>Differences</th><th>Review</th></tr></thead>
           <tbody>{rows.map((r) => (
-            <tr key={`${r.a} ${r.b}`} className={done.has(mark(kind.id, r)) ? 'done' : undefined}>
-              <td className="tick"><input type="checkbox" checked={done.has(mark(kind.id, r))} onChange={() => toggle(mark(kind.id, r))} aria-label={`${r.name} is reviewed`} /></td>
+            <tr key={`${r.a} ${r.b}`} className={reviews.of(kind.id, r)?.state === 'ok' ? 'done' : undefined}>
               <td><a href={r.a !== null && r.b !== null ? sides.pair(kind.id, r.a, r.b) : r.a !== null ? tableHref(sides.route, kind.id, r.a) : tableHref(sides.other, kind.id, r.b!)}><Breakable text={r.name} />{r.to && <> <Arrow /> <Breakable text={r.to} /></>}</a>{r.why && <div className="muted small">{r.why}</div>}</td>
               <td><span className={`chip ${r.state}`}>{STATES[r.state]}</span></td>
               <td><Values id={kind.id} row={r} /></td>
+              <td className="review-cell"><Verdict reviews={reviews} kind={kind.id} entry={r} name={r.name} /></td>
             </tr>
           ))}</tbody>
         </table>
@@ -186,7 +196,6 @@ function Changes({ kind, state, sides }: { kind: Kind; state: string; sides: Sid
   )
 }
 
-const mark = (id: string, r: Changed) => `${id} ${r.a} ${r.b} ${r.print}`
 
 /** Several files can say the same thing about an object. Here, the first one is enough. */
 function Values({ id, row }: { id: string; row: Changed }) {
