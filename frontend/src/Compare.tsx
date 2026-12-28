@@ -206,14 +206,15 @@ function Values({ id, row }: { id: string; row: Changed }) {
     const label = isCode ? 'DTC code' : labelIn(id, change.symbol, change.name)
     if (!changes.has(label)) changes.set(label, change)
   }
+  const [all, setAll] = useState(false)
   const none = <span className="muted">nothing</span>
-  const some = [...changes].slice(0, FEW)
+  const some = all ? [...changes] : [...changes].slice(0, FEW)
   return (
     <dl className="values">
       {some.map(([label, { a, b }]) => (
         <Fragment key={label}><dt>{label}</dt><dd>{a === null ? none : <Breakable text={a} />} <Arrow label="is now" /> <strong>{b === null ? none : <Breakable text={b} />}</strong></dd></Fragment>
       ))}
-      {changes.size > FEW && <dd className="muted more">and {changes.size - FEW} more</dd>}
+      {changes.size > some.length && <dd className="more"><button className="link" onClick={() => setAll(true)}>and {changes.size - FEW} more</button></dd>}
     </dl>
   )
 }

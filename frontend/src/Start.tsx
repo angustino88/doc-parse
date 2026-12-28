@@ -4,6 +4,7 @@ import { call, type Project, search, send, type Workspace } from './api'
 import { canKeep, filesOf, forget, pickFolder, remember as rememberFolder } from './local'
 import { ARCHIVES, batches, choose, fromDrop, fromInput, nameOf, type Picked } from './files'
 import { useAlone } from './Login'
+import { Muncher } from './Muncher'
 import { go, href } from './route'
 import { AccessRequests, NoAccess, ProjectDialog, SpaceDialog, SpaceMenu, useSpaces } from './Sharing'
 import { currentOf, EVERYONE, inSpace, remember, remembered } from './spaces'
@@ -103,6 +104,7 @@ function Upload({ space }: { space: string }) {
       <h2>Upload</h2>
       {sent ? (
         <>
+          <Muncher />
           <p>{sent.part < 1 ? `Uploading ${plural(sent.files, 'file')}` : 'The server stores the files'}</p>
           <progress value={sent.part} />
           <div><button onClick={() => cancel.current?.abort()}>Cancel</button></div>
@@ -170,6 +172,7 @@ function GitHub({ space }: { space: string }) {
         <p className="muted small">The token needs to read the contents of the repository and nothing else. It is used once and not stored.</p>
         <div><button className="primary" disabled={load.isPending}>Load</button></div>
       </form>
+      {load.isPending && <div role="status"><Muncher /><p>Asking {info.data?.github_hosts.length === 1 ? 'GitHub' : 'the server with the code'} for it</p></div>}
       <ErrorText error={load.error} />
     </section>
   )

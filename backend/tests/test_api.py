@@ -193,3 +193,41 @@ def test_the_page_keeps_the_folder_of_a_link(client, monkeypatch):
     answer = client.post("/api/v1/projects/github", json=body)
     assert answer.status_code == 200, answer.text
     assert projects.load(kept[0])["source"]["address"] == link
+
+
+def test_the_neighbours_of_an_object_for_the_graph(client, example):
+    base = f"/api/v1/projects/{example['id']}/variants/beta"
+
+    def neighbours(id, row):
+        found = client.get(f"{base}/neighbours", params={"id": id, "row": row}).json()
+        assert found["total"] == len(found["links"])
+        return {(n["table"], n["name"] or n["index"]): n for n in found["links"]}
+
+    event = neighbours("Overview.Events", 2)
+    dtc, function = "Overview.DTCs", "Overview.Functions"
+    assert {(key[0], n["label"], n["away"]) for key, n in event.items()} == {
+        (dtc, "sets", True),
+        (function, "blocks", True),
+        ("CanSM.CanSM_Network_Config_acst", "BusOffErrID", False),
+    }
+    # From the other end, it is the same arrow
+    row = event[function, "Fid_GearState"]["row"]
+    blocked = neighbours(function, row)
+    assert len(blocked) == event[function, "Fid_GearState"]["others"] + 1
+    back = blocked["Overview.Events", "SteeringAngle_Timeout_3"]
+    assert (back["label"], back["away"]) == ("blocks", False)
+
+    # The PDU between a message and its signals is left out, and the controller knows its messages
+    message = neighbours("Overview.CAN_receive", 0)
+    kinds = {"CanIf.CanIf_CtrlGen_a", "Overview.Signals"}
+    assert {table for table, _ in message} == kinds
+    controller = next(n for n in message.values() if n["table"] != "Overview.Signals")
+    assert ("Overview.CAN_receive", "EngineSpeed_1_Beta_IN") in neighbours(
+        controller["table"], controller["row"]
+    )
+    wrong = {"id": "Overview.Events", "row": 9999}
+    assert client.get(f"{base}/neighbours", params=wrong).status_code == 404
+
+    links = client.get(f"{base}/modules/links").json()
+    assert {(n["from"], n["to"]) for n in links} >= {("CanIf", "PduR"), ("FiM", "Dem")}
+    assert all(n["count"] > 0 and n["from"] != n["to"] for n in links)

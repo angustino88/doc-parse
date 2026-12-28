@@ -7,6 +7,7 @@ ARXML), and to make documents from it: Excel, Word and JSON.
 |---|---|
 | Review a change | **Changes**: two uploads or two variants, by object, by line of code, and by setting |
 | Review the source | **Source code**: all files, a search in all of them, and a way from a line to its event, DTC or signal |
+| See what hangs together | **Graph**: an event with its DTC and the functions that it blocks, or a CAN message with its signals, as a drawing |
 | Check an attribute | **Ctrl+K** anywhere: a name, a define, or a number such as a DTC code or an event ID |
 
 The generated code has its values in long lists without names, in macros, in packed bits and in
@@ -157,6 +158,10 @@ message, and each CAN ID is there only once for each controller and direction. T
 byte of a signal comes first, so the first two only report what is wrong for each order of the bytes. They
 can miss an overlap that depends on it.
 
+In a table, drag the right edge of a column in its header to change the width, or double-click it to fit the text. The
+browser remembers it for this table, until **Reset column widths**. Where a cell has a list or more text than there is
+room for, the small button in it shows all of it, to read, to mark and to copy.
+
 **Download table** above each table writes the rows that are shown, with the filter and the order, as Excel.
 
 **Changes** puts a variant next to another one, of the same upload or of another upload. For events, DTCs,
@@ -220,6 +225,14 @@ Open an object to see:
 | NVRAM blocks | NvM, Fee and the persistent IDs |
 | Received and sent CAN messages | CanIf, PduR, Com with the signals |
 | Signals | Com, with the CAN message that carries the signal |
+
+**Graph** draws the same links. It starts with how the modules use each other, or with one object: choose it there, or
+click **Graph** on its page.
+
+- An arrow goes the way that things happen: an event sets a DTC and blocks a function, a CAN message carries signals.
+- **+3** on a node shows its three other neighbours, **−** takes them away again. Of a long list only the first 8 are drawn,
+  and the panel at the side has all of them, to copy.
+- Drag to move it, and use the wheel to zoom. The address keeps what is open, so it can be sent as a link.
 
 What belongs together is found by its number (the row of an array is the ID of the event), by a value that
 points to it, by the name of a define, or by the name in a comment. A table that the tool does not
@@ -306,6 +319,7 @@ Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` 
 | `parsing/objects.py` | Objects: what all files say about one event, one CAN message and so on |
 | `parsing/checks.py` | The checks |
 | `related.py` | What uses an object, and its name in all files |
+| `graph.py` | The neighbours of an object, and the links between modules, for the graph |
 | `compare.py`, `diff.py` | What is different in two variants or two uploads: in the objects, and in the lines of the files |
 | `browse.py` | The source files, the search in them, and what a line is about |
 | `reviews.py` | What people say about the differences |

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ApiError, call, type Project, type Variant } from './api'
+import { Muncher } from './Muncher'
 import { Refresh } from './Refresh'
 import { go, href, type Route } from './route'
 import { NoAccess } from './Sharing'
@@ -86,6 +87,7 @@ function NotReady({ project, variant }: { project: Project; variant?: Variant })
   if (project.status === 'working') {
     return (
       <main className="center">
+        <Muncher />
         <p>{project.step || 'Working'}</p>
         <progress value={project.progress} />
         <p className="muted small">You can close this page. The work goes on.</p>

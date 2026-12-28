@@ -3,6 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { call, type FileEntry, type Index, type Places, search, titleOfThings, type Window } from './api'
 import { CodeText } from './Code'
+import { Wait } from './Muncher'
 import { go, href, type Route, tableHref } from './route'
 import { ErrorText, fileName, number, plural, SearchField } from './ui'
 
@@ -33,6 +34,7 @@ export function SourceView({ path, route, data }: { path: string; route: Route; 
     }
     return [...found].sort(([a], [b]) => Number(a === 'Other files') - Number(b === 'Other files') || a.localeCompare(b))
   }, [files.data, text])
+  if (files.isPending) return <Wait text="Loading the source" />
   const chosen = files.data?.find((f) => f.path === file)
   return (
     <div className="split">
@@ -141,7 +143,8 @@ function File({ path, route, data, entry, line, to }: { path: string; route: Rou
         {tables.length > 0 && <p className="small wrap">Tables: {tables.slice(0, 12).map((t, i) => <span key={t.id}>{i > 0 && ', '}<a href={tableHref(route, t.id)}>{t.symbol}</a></span>)}{tables.length > 12 && ` and ${tables.length - 12} more`}</p>}
         <ErrorText error={error ?? hits.error} />
       </header>
-      <div className="file-code" ref={scroller} tabIndex={0} aria-label="Code">
+      {total === null && !error && <Wait text={`Loading ${fileName(file)}`} />}
+      <div className="file-code" hidden={total === null} ref={scroller} tabIndex={0} aria-label="Code">
         <div style={{ position: 'relative', height: virtual.getTotalSize(), minWidth: `calc(${widest.current}ch + 90px)` }}>
           {items.map((item) => {
             const part = parts.get(Math.floor(item.index / STEP))

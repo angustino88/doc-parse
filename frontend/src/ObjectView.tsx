@@ -4,7 +4,7 @@ import { type Cell, call, type Index, type Page, type Places, type Related, type
 import { hex, shown, titleOf } from './cells'
 import { href, type Route, tableHref } from './route'
 import { type Fact, type From, ownName, topicsOf, type Topic } from './topics'
-import { Arrow, Breakable, ErrorText, fileName, number, plural } from './ui'
+import { Arrow, Breakable, CopyButton, ErrorText, fileName, number, plural, TextLink } from './ui'
 
 type Show = (place: { file: string; line: number }) => void
 interface Props { path: string; route: Route; data: Index; table: Table; position: number; show: Show }
@@ -34,6 +34,7 @@ export function ObjectView({ path, route, data, table, position, show }: Props) 
       <div className="tools">
         <a className="back" href={href(route.project, route.variant, 'table', { id: table.id, q: route.query.get('q') ?? '' })}><Arrow back />{table.title}</a>
         <span className="spacer" />
+        <a className="button" href={href(route.project, route.variant, 'graph', { id: table.id, row: position })}>Graph</a>
         <a className="button" href={href(route.project, route.variant, 'pair', { id: table.id, row: position })}>Compare with…</a>
         {step(-1, 'Previous')}{step(1, 'Next')}
       </div>
@@ -82,7 +83,7 @@ export function Top({ facts, route }: { facts: Fact[]; route: Route }) {
         return (
           <div key={label}>
             <dt>{label}</dt>
-            <dd title={more ? `${text} = ${more}` : text}>{cell.to ? <a href={tableHref(route, cell.to[0], cell.to[1])}><Breakable text={brief} /></a> : <Breakable text={brief} />}</dd>
+            <dd title={more ? `${text} = ${more}` : text}>{cell.to ? <TextLink to={tableHref(route, cell.to[0], cell.to[1])}><Breakable text={brief} /></TextLink> : <Breakable text={brief} />}</dd>
           </div>
         )
       })}
@@ -139,13 +140,14 @@ export function CellText({ cell, route, data, brief }: { cell: Cell; route: Rout
     const some = all ? cell.links : cell.links.slice(0, FEW)
     return (
       <>
-        <ul className="names">{some.map(([name, table, row], i) => <li key={i}>{table ? <a href={tableHref(route, table, row)}><Breakable text={name} /></a> : name}</li>)}</ul>
+        <ul className="names">{some.map(([name, table, row], i) => <li key={i}>{table ? <TextLink to={tableHref(route, table, row)}><Breakable text={name} /></TextLink> : name}</li>)}</ul>
         {some.length < cell.links.length && <button className="link" onClick={() => setAll(true)}>and {number(cell.links.length - FEW)} more</button>}
+        {cell.links.length > 1 && <CopyButton className="link copy" text={cell.links.map(([name]) => name).join('\n')} label={`Copy all ${number(cell.links.length)}`} />}
       </>
     )
   }
   const { text, more } = shown(cell)
-  if (cell.to && cell.t === 'text') return <a href={tableHref(route, cell.to[0], cell.to[1])}><Breakable text={text} /></a>
+  if (cell.to && cell.t === 'text') return <TextLink to={tableHref(route, cell.to[0], cell.to[1])}><Breakable text={text} /></TextLink>
   const other = hex(cell.v)
   if (brief && !cell.to && (cell.t === 'int' || cell.t === 'expression')) {
     return <span title={[more, other].filter((form) => form && form.toLowerCase() !== text.toLowerCase()).join(' = ') || undefined}>{text}</span>

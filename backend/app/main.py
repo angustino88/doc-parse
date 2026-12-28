@@ -19,6 +19,7 @@ from app import (
     compare,
     diff,
     github,
+    graph,
     projects,
     refresh,
     related,
@@ -334,6 +335,18 @@ def _row_there(result: Result, id: str, row: int) -> None:
 def get_related(result: Found, id: str, row: Annotated[int, Query(ge=0)]) -> dict:
     _row_there(result, id, row)
     return related.related(result, id, row)
+
+
+@router.get(_VARIANT + "/neighbours")
+def get_neighbours(result: Found, id: str, row: Annotated[int, Query(ge=0)]) -> dict:
+    """For the graph: what is connected with one object, and how."""
+    _row_there(result, id, row)
+    return graph.neighbours(result, id, row)
+
+
+@router.get(_VARIANT + "/modules/links")
+def get_module_links(result: Found) -> list[dict]:
+    return graph.modules(result)
 
 
 @router.get(_VARIANT + "/places")

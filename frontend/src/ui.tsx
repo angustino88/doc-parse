@@ -1,7 +1,6 @@
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
-export const number = (value: number) => value.toLocaleString('en')
-export const plural = (count: number, one: string, many = `${one}s`) => `${number(count)} ${count === 1 ? one : many}`
+export { number, plural } from './format'
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 export const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
@@ -10,6 +9,36 @@ export const STATES = { changed: 'Changed', renamed: 'Renamed', new: 'New', gone
 /** A long name that breaks between its words, and not in the middle of one. A copy of it stays the same. */
 export function Breakable({ text }: { text: string }) {
   return text.split(/(?<=[_.])(?=[^_.])|(?<=[a-z\d])(?=[A-Z])/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)
+}
+
+/** A link with a text that can be selected with the mouse, as any other text. */
+export function TextLink({ to, children }: { to: string; children: ReactNode }) {
+  return <a href={to} draggable={false} onClick={(e) => { if (getSelection()?.toString()) e.preventDefault() }}>{children}</a>
+}
+
+/** Browsers only have a clipboard with HTTPS or on localhost. `near` is for the old way: in a dialog, nothing outside of it can be selected. */
+export async function copyText(text: string, near: HTMLElement): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true } catch { /* the old way */ }
+  const field = document.createElement('textarea')
+  field.value = text
+  field.style.cssText = 'position: fixed; top: 0; left: 0; opacity: 0'
+  near.after(field)
+  field.select()
+  const done = document.execCommand('copy')
+  field.remove()
+  near.focus({ preventScroll: true })
+  return done
+}
+
+export function CopyButton({ text, label, className }: { text: string; label: string; className?: string }) {
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    if (!said) return
+    const timer = setTimeout(() => setSaid(''), 2000)
+    return () => clearTimeout(timer)
+  }, [said])
+  const copy = async (button: HTMLElement) => setSaid((await copyText(text, button)) ? 'Copied' : 'The browser did not allow it')
+  return <button type="button" className={className} onClick={(e) => void copy(e.currentTarget)}><span aria-live="polite">{said || label}</span></button>
 }
 
 export function ErrorText({ error }: { error: unknown }) {
