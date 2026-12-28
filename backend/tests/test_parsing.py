@@ -1,9 +1,10 @@
 import pytest
 
+from app import output
 from app.parsing.configuration import Reader
 from app.parsing.expression import Evaluator, NotConstant
 from app.parsing.initialiser import declarations
-from app.parsing.scan import find_variants, is_useful
+from app.parsing.scan import find_variants, is_needed, is_useful
 from app.sample import sample_files
 
 
@@ -23,6 +24,21 @@ def test_finds_variants_and_overlays(configurations):
 def test_only_useful_files():
     assert is_useful("a/gen/x/CanIf_PBcfg.c") and is_useful("a/Dem_DDL.csv")
     assert not is_useful("a/.git/config.c") and not is_useful("a/tool.exe")
+
+
+@pytest.mark.parametrize("below, left_out", [
+    ("", set()),
+    ("ecu/bsw", {"x/a.arxml", "ecu/src/a.c", "two/gen/A/Dem_Cfg.h"}),
+    ("ecu/bsw/gen/", {"x/a.arxml", "ecu/src/a.c", "two/gen/A/Dem_Cfg.h"}),
+    # The variant of another board needs all of the variant around it
+    ("ecu/bsw/gen/A/b1", {"x/a.arxml", "ecu/src/a.c", "two/gen/A/Dem_Cfg.h", "ecu/bsw/gen/B/a.c"}),
+])  # fmt: skip
+def test_what_a_folder_needs(below, left_out):
+    paths = {
+        "ecu/bsw/gen/A/a.c", "ecu/bsw/gen/A/b1/a.c", "ecu/bsw/gen/B/a.c", "ecu/bsw/inc/a.h",
+        "ecu/bsw/cfg/a.arxml", "ecu/static/a.h", "ecu/src/a.c", "x/a.arxml", "two/gen/A/Dem_Cfg.h",
+    }  # fmt: skip
+    assert {p for p in paths if not is_needed(p, below)} == left_out
 
 
 def test_nothing_found_in_other_code():
@@ -267,3 +283,46 @@ def test_an_old_report_changes_nothing(tmp_path):
         assert rows[0] == rows[1]
     assert one.checks == two.checks
     assert table(two, "Dem.Dem_DDL").rows  # still there to look at
+
+
+@pytest.mark.parametrize("text, value", [
+    ("~0xFFFFFFFFFFFFFFFFull", 0), ("-18446744073709551615", 1), ("-9223372036854775808", -(2**63)),
+    ("~0u", -1), ("-5", -5), ("!7", 0), ("-1.5", -1.5), ("0xFFFFFFFFFFFFFFFF", 2**64 - 1),
+])  # fmt: skip
+def test_signs_of_64_bits(text, value):
+    assert Evaluator(lambda _name: None).evaluate(text) == value
+
+
+@pytest.mark.parametrize("text", ["(uint32)1e999", "0xFFFFFFFFFFFFFFFF + 1"])
+def test_no_value_for_what_fits_nowhere(text):
+    with pytest.raises(NotConstant):
+        Evaluator(lambda _name: None).evaluate(text)
+
+
+def test_numbers_that_are_too_large_cost_no_variant(tmp_path):
+    folder, digits = "DemoEcu/bsw/gen/BETA", "9" * 30
+    files = sample_files() | {
+        f"{folder}/Dem_Large_Cfg.h": b"typedef enum { L_A = 0xFFFFFFFFFFFFFFFF, L_B, L_C = 1e30 } "
+        b"Dem_LargeType;\n",
+        f"{folder}/Dem_Large_Cfg.c": b'#include "Dem_Large_Cfg.h"\n'
+        b"const uint64 Dem_Large[4] = { L_A, L_B, L_C, ~0xFFFFFFFFFFFFFFFFull };\n",
+        f"{folder}/Dem_Serials.csv": f"Name;Serial;Count\nA;{digits};1\nB;-{digits};2\n".encode(),
+    }
+    for name, data in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(data)
+    variants = find_variants(sorted(files))
+    beta = next(v for v in variants if v.id == "beta")
+    read = Reader(tmp_path, sorted(files), beta, variants).read()
+    values = [r.cells[0].get("v") for r in table(read, "Dem.Dem_Large").rows]
+    assert values == [2**64 - 1, None, None, 0]
+    serials = column(table(read, "Dem.Dem_Serials"), "Serial")
+    assert [c["v"] for c in serials] == [digits, f"-{digits}"]
+    output.save(read, tmp_path, tmp_path / "result")
+
+
+def test_a_value_that_is_too_large_is_written_as_unknown(tmp_path):
+    output._write(tmp_path / "a.json", [{"r": "x", "v": 1 << 70}, (1 << 64) - 1, True, "text"])
+    assert output.read_json(tmp_path / "a.json") == [
+        {"r": "x", "v": None}, (1 << 64) - 1, True, "text",
+    ]  # fmt: skip

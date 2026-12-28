@@ -321,10 +321,8 @@ def _collect(path: Path, project: dict, token: str, say) -> None:
     if kind == "github":
         clear(path / "source")
         (path / "source").mkdir()
-        store = Store(path / "source")
         say(0.02, "Loading from GitHub")
         repository = github.repository(project["source"]["address"])
-        archive = path / "incoming" / "source.zip"
         last = 0
 
         def loaded(size: int) -> None:
@@ -332,15 +330,14 @@ def _collect(path: Path, project: dict, token: str, say) -> None:
             if size - last > 5_000_000:
                 last = size
                 say(0.05, f"Loading from GitHub: {size // 1_000_000} MB")
+            elif not (path / "project.json").exists():
+                raise _Gone  # so that git does not go on
 
-        ref, commit, below = github.download(
-            repository, project["source"].get("ref", ""), token, archive, loaded
-        )
-        project["source"] |= {"ref": ref, "commit": commit}
-        if below and not project["source"].get("folder"):
-            project["source"]["folder"] = below
-        unpack(archive, "source.zip", store, lambda p: say(0.08 + 0.06 * p, "Unpacking"), True)
-        archive.unlink()
+        store, ref, commit, below = github.load(
+            repository, project["source"].get("ref", ""), project["source"].get("folder", ""),
+            token, path / "incoming" / "git", path / "source", loaded,
+        )  # fmt: skip
+        project["source"] |= {"ref": ref, "commit": commit, "folder": below}
     else:
         for archive in sorted((path / "incoming").iterdir()):
             name = archive.name[5:]

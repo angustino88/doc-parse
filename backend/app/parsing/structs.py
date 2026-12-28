@@ -4,7 +4,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from app.parsing.expression import NotConstant
+from app.parsing.expression import NotConstant, fits
 from app.parsing.initialiser import flat
 from app.parsing.source import comments_in, without_comments
 
@@ -141,11 +141,18 @@ def numbers(
             if before in unknown:
                 unknown.add(name)
             else:
-                result.setdefault(name, result[before] + 1 if before else 0)
+                value = result[before] + 1 if before else 0
+                if fits(value):
+                    result.setdefault(name, value)
+                else:
+                    unknown.add(name)
             continue
         try:
             value = result[expression] if expression in result else evaluate(expression)
-            result.setdefault(name, int(value))  # type: ignore[call-overload]
-        except NotConstant, RecursionError, ValueError:
+            value = int(value)  # type: ignore[call-overload]
+            if not fits(value):
+                raise NotConstant("")
+            result.setdefault(name, value)
+        except NotConstant, RecursionError, ValueError, OverflowError:
             unknown.add(name)
     return result

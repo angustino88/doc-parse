@@ -6,7 +6,7 @@ import re
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree
 
-from app.parsing.expression import integer
+from app.parsing.expression import fits, integer
 from app.parsing.modules import module_of
 from app.parsing.source import SourceFile
 from app.parsing.tables import Column, Row, Table
@@ -25,7 +25,11 @@ def _cell(text: str) -> Cell | None:
     if (value := integer(text)) is not None:
         return {"r": text, "v": value, "t": "int"}
     if _NUMBER.match(text):
-        return {"r": text, "v": float(text) if "." in text else int(text), "t": "float"}
+        if "." in text:
+            return {"r": text, "v": float(text), "t": "float"}
+        if len(text) <= 20 and fits(int(text)):
+            return {"r": text, "v": int(text), "t": "float"}
+    # Also a serial number with more digits than a number can have here
     return {"r": text, "v": text, "t": "text"}
 
 

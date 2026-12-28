@@ -20,6 +20,33 @@ def is_useful(path: str) -> bool:
     )
 
 
+def is_needed(path: str, below: str) -> bool:
+    """Whether a file is of use when only the configurations below one folder are read.
+
+    Next to the folder itself, these are the headers that the generated files include: "inc" and
+    "cfg" next to "gen", and those of the static code. Other variants are not, and no other files.
+    """
+    folder, _, name = path.rpartition("/")
+    variant, project = _gen(below.strip("/"))
+    if _within(folder, variant or below.strip("/")):
+        return True
+    if project is not None:
+        around = f"{project}/" if project else ""
+        if path.startswith((f"{around}inc/", f"{around}cfg/")):
+            return True
+    return name.lower().endswith(".h") and _gen(folder)[0] is None
+
+
+def _gen(folder: str) -> tuple[str | None, str | None]:
+    """The variant that a folder is in, and the folder around "gen". None: there is none."""
+    parts = folder.split("/")
+    for index, part in enumerate(parts):
+        if part.lower() == "gen":
+            inside = index + 1 < len(parts)
+            return "/".join(parts[: index + 2]) if inside else None, "/".join(parts[:index])
+    return None, None
+
+
 @dataclass(slots=True)
 class Variant:
     id: str
@@ -49,11 +76,9 @@ def find_variants(paths: Iterable[str], below: str = "") -> list[Variant]:
 
     roots: dict[str, str] = {}  # folder: project
     for folder in in_folder:
-        parts = folder.split("/")
-        for index in range(len(parts) - 1):
-            if parts[index].lower() == "gen":
-                roots["/".join(parts[: index + 2])] = "/".join(parts[:index])
-                break
+        variant, project = _gen(folder)
+        if variant is not None:
+            roots[variant] = project
     if not roots:
         generated = {f for f, names in in_folder.items() if any(map(_GENERATED.search, names))}
         for folder in generated:

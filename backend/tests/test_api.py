@@ -7,6 +7,7 @@ import openpyxl
 import pytest
 from docx import Document
 
+from app import projects
 from app.sample import sample_files, sample_zip
 
 
@@ -180,3 +181,15 @@ def test_other_pages_are_refused(client):
     assert client.get("/api/v1/projects", headers={"Host": "evil.example"}).status_code == 400
     own = {"Origin": "http://localhost"}
     assert client.post("/api/v1/projects", json={"name": "a"}, headers=own).status_code == 200
+
+
+def test_the_page_keeps_the_folder_of_a_link(client, monkeypatch):
+    kept = []
+    link = "https://github.com/owner/name/tree/feature/x/DemoEcu/bsw"
+    monkeypatch.setattr(
+        client.app.state.work, "start", lambda id, **_: kept.append(id) or projects.load(id)
+    )
+    body = {"address": link, "ref": "feature/x"}
+    answer = client.post("/api/v1/projects/github", json=body)
+    assert answer.status_code == 200, answer.text
+    assert projects.load(kept[0])["source"]["address"] == link

@@ -35,6 +35,11 @@ class NotConstant(Exception):
     """The text is not a number that is known here. The reason is a name, or empty."""
 
 
+def fits(value: int) -> bool:
+    """Into 64 bits, with a sign or without. JSON files take no larger numbers either."""
+    return -(1 << 63) <= value < 1 << 64
+
+
 def integer(text: str) -> int | None:
     value = _integer(text)
     return value if value is None or value < 1 << 64 else None
@@ -156,8 +161,11 @@ class _Parser:
             if text == "~":
                 if isinstance(value, float):
                     raise NotConstant("")
-                return ~value
-            return -value if text == "-" else int(not value) if text == "!" else value
+                value = ~value
+            elif text in "-!":
+                value = -value if text == "-" else int(not value)
+            # Such as ~0xFFFFFFFFFFFFFFFF, which is unsigned and so 0
+            return value if value >= -(1 << 63) or isinstance(value, float) else value + (1 << 64)
         if text == "(":
             if (cast := self.cast()) is not None:
                 return _convert(cast, self.unary())
@@ -235,14 +243,17 @@ def _convert(kind: str, value):
     width = _WIDTHS.get(kind)
     if width is None:
         return value
-    value = int(value) & ((1 << abs(width)) - 1)
+    try:
+        value = int(value) & ((1 << abs(width)) - 1)
+    except OverflowError, ValueError:  # infinite, or not a number
+        raise NotConstant("") from None
     return value - (1 << -width) if width < 0 and value >> (-width - 1) else value
 
 
 def _apply(op: str, a, b):
     result = _calculated(op, a, b)
     # No C type has more than 64 bits. More is a mistake, or a trick to fill the memory
-    if isinstance(result, int) and not -(1 << 63) <= result < 1 << 64:
+    if isinstance(result, int) and not fits(result):
         raise NotConstant("")
     return result
 

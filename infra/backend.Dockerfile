@@ -1,5 +1,9 @@
 FROM python:3.14-slim-trixie
 
+# For loading from GitHub. With HTTPS, as pip below: some company proxies let nothing else through
+RUN sed -i 's|http://|https://|' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update && apt-get install -y --no-install-recommends ca-certificates git \
+    && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --create-home app && mkdir /data && chown app:app /data
 WORKDIR /srv
 COPY backend/requirements.lock .

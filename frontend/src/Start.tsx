@@ -159,6 +159,7 @@ function GitHub({ space }: { space: string }) {
         <label>Address of the repository
           <input required value={address} onChange={(e) => setAddress(e.target.value)} placeholder={`https://${info.data?.github_hosts[0] ?? 'github.com'}/owner/name`} />
         </label>
+        <p className="muted small">It can also be the link of a folder on GitHub. Then only this folder and the headers around it are loaded.</p>
         <div className="pair">
           <label>Branch, tag or commit<input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Default branch" /></label>
           <label>Folder with the configurations<input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="All folders" /></label>

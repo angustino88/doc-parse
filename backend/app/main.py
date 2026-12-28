@@ -159,12 +159,12 @@ def new_project(body: NewProject, db: Db, user: CurrentUser, workspace: str = ""
 def from_github(
     body: NewFromGitHub, request: Request, db: Db, user: CurrentUser, workspace: str = ""
 ) -> dict:
-    found = github.repository(body.address)
+    found, ref, folder = github.chosen(body.address, body.ref, body.folder)
     source = {
         "kind": "github", "address": f"https://{found.host}/{found.owner}/{found.name}",
-        "ref": body.ref.strip(), "folder": body.folder.strip().strip("/"),
+        "ref": ref, "folder": folder,
     }  # fmt: skip
-    if found.rest and not source["ref"]:
+    if found.rest:
         source["address"] += f"/tree/{found.rest}"
     project = workspaces.add_project(db, user, workspace, found.name, source)
     token = body.token.get_secret_value().strip()
