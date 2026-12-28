@@ -15,16 +15,68 @@ that they say about one event, one DTC, one CAN message, one signal or one NVRAM
 
 ## Start
 
-Docker is all it needs:
+It needs Docker, and an app registration for the [login](#login):
 
 ```bash
+cp .env.example .env      # set AAD_TENANT_ID and AAD_CLIENT_ID
 docker compose up --build -d
 ```
 
-Then open <http://localhost:8090>. **Try the example** shows the tool with invented data.
+Then open <http://localhost:8090> and sign in with Microsoft. **Try the example** shows the tool with invented data.
 
-Settings are optional. Copy `.env.example` to `.env`, it describes each of them. Behind a company
-proxy, `HTTPS_PROXY` and `COMPANY_CA_FILE` are for loading from GitHub.
+The other settings are optional, and `.env.example` describes each of them. Behind a company
+proxy, `HTTPS_PROXY` and `COMPANY_CA_FILE` are for the login and for loading from GitHub.
+
+## Login
+
+Everyone signs in with Microsoft Entra ID (Azure AD), as in Meadas (meas-viewer). Without the two IDs, the server
+does not start.
+
+1. **App registration** in the Microsoft Entra admin center:
+   - Account type: this organization only
+   - Platform: **Single-page application**, redirect URI `http://localhost:8090/`, with the slash at the end. For a
+     team, also `https://<your-server>/`
+   - No client secret, and no API permissions beyond `openid` and `profile`
+2. **`.env`**: `AAD_TENANT_ID` is the directory (tenant) ID, and `AAD_CLIENT_ID` the application (client) ID.
+3. **For a team**, put the tool behind a proxy with HTTPS, because browsers only allow the login with HTTPS or on
+   `localhost`. The proxy has to pass on the `Host` header. Set `ALLOWED_HOSTS` to the name of the page.
+
+The browser and the backend both need to reach `login.microsoftonline.com`. If signing in ends with "The server cannot
+reach Microsoft to check the login", the reason is in `docker compose logs backend`.
+
+- Every member of the organization can sign in; guests cannot. `AAD_ALLOWED_DOMAINS` limits it further.
+- A session lasts 12 hours. An account that is disabled in Entra ID loses access when its session ends.
+
+**Update from a version without login:** the projects that are there belong to nobody at first, and nobody can open
+them. Set `ADMINS` to your user name, such as `["ann@example.com"]`, before you start the new version. The first
+administrator who signs in gets them in the workspace **From before the login**, and can share or move them.
+
+## Workspaces and sharing
+
+Each project is in a workspace. Everyone starts with **My workspace**, which nobody else can open, and can make more of
+them, for example one for each team. The name of the workspace on the first page leads to the others.
+
+| To | Use |
+|---|---|
+| Share a workspace | **Share**, then a part of the name of the person. They must have signed in here once |
+| Share it with a link | **Share**, **Link**. Choose if it only leads there, or also lets everybody in who signs in, to view or to edit |
+| Share one project with everyone | **Share or move** in its row, **Everybody who signs in here can view it** |
+| Move a project to another workspace | **Share or move** in its row. Its versions and reviews go with it |
+| Rename, delete or leave a workspace | **Share**, or **People** if it is of somebody else |
+
+| Role | Can |
+|---|---|
+| **Can view** | Open, compare and download everything in the workspace |
+| **Can edit** | Also upload, refresh, review, move and delete projects |
+| **Owner** | Also share, rename and delete the workspace, and share a project with everyone |
+
+- **Asking for access:** who opens a link to something that is not shared can ask for it. The answer does not say if it
+  exists. The owner sees the question on the first page, and the other page opens by itself.
+- A link that lets people in never takes a right away. After it was switched off, it never works again, but who is in
+  stays in.
+- **Deleting a workspace** deletes its projects for good. The first workspace of a person always stays.
+- **Administrators**, named in `ADMINS`, can do in every workspace what its owner can do, and make somebody else the
+  owner, for example when a person leaves the team. So name only few people.
 
 ## What goes in
 
@@ -105,8 +157,9 @@ is about. The date that a generator writes into each file would hide what matter
 spaces are left out at first, and the page says how many files have only such changes. But a comment can have the
 name of a row: untick **Ignore comments and spaces** to see them all.
 
-**Review**: each object, file and setting that differs can be marked as **OK** or **Not OK**, with a comment and your
-name. Everybody who opens the page sees it, and it is in the report. Objects can be filtered by what is still open
+**Review**: each object, file and setting that differs can be marked as **OK** or **Not OK**, with a comment. Your
+name from the login is with it. Everybody who can open the project sees it, and it is in the report. To review, you need
+**Can edit** for the project on the right side. Objects can be filtered by what is still open
 or not OK. A review is for the difference that you saw:
 
 - It stays after a refresh, also if the generator wrote another date or an object got another number because one
@@ -185,29 +238,39 @@ may write to, such as `--user "$(id -u)" -v "$PWD/out:/out"`.
 
 ## Who can see what
 
-**There is no login.** Everybody who can open the page can see, download and delete all projects, and change all
-reviews. The name in a review is what somebody typed, so it is no signature. That is
-why it only listens on this PC (`BIND_ADDRESS=127.0.0.1`). For more people, put it behind a proxy
-that has a login and HTTPS, and set `ALLOWED_HOSTS` to the name of the page.
+Only people who have signed in see anything, and only what is in their own workspaces or shared with them, see
+[Workspaces and sharing](#workspaces-and-sharing). Administrators can open everything. The name in a review is that of
+the login. Reviews from before there was a login have the name that somebody typed.
+
+The page only listens on this PC (`BIND_ADDRESS=127.0.0.1`). For more people, put it behind a proxy with HTTPS.
 
 Uploaded code stays in the Docker volume `doc-parse_data` until its project is deleted, also the code of earlier
 versions. A token for GitHub is used once, kept only in the memory, and never written to the disk or the log.
+Tokens of Microsoft are not stored either. People, workspaces and sessions are in `doc-parse.db` in the same volume, so a
+backup needs both.
 
 ## Develop
 
-`backend` is FastAPI with Python 3.14, `frontend` is React with Vite. There is no database: each project
-is a folder, and the reading runs in processes of its own.
+`backend` is FastAPI with Python 3.14, `frontend` is React with Vite. Each project
+is a folder, and the reading runs in processes of its own. People, workspaces and who can open what are in a small
+SQLite database.
 
 ```bash
-cd backend && pip install -r requirements.lock -e '.[dev]' && uvicorn app.main:app --reload
+cd backend && pip install -r requirements.lock -e '.[dev]'
+python tests/fake_entra.py &    # stands in for Microsoft, so no app registration is needed
+export AAD_AUTHORITY=http://localhost:8765 AAD_CLIENT_ID=dev AAD_TENANT_ID=00000000-0000-0000-0000-000000000001
+ADMINS='["ann@example.com"]' uvicorn app.main:app --reload
 ```
 
 ```bash
 cd frontend && npm ci && npm run dev
 ```
 
+Anyone can sign in as anybody with `tests/fake_entra.py`, so never point a real server at it.
+
 Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` in `frontend`, and
-`infra/smoke-test.sh http://localhost:8090` for the running containers.
+`infra/smoke-test.sh http://localhost:8090 http://localhost:8765` for the running containers with
+`infra/test-login.yml`.
 
 | `backend/app` | |
 |---|---|

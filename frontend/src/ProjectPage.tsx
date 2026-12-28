@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { call, type Project, type Variant } from './api'
+import { ApiError, call, type Project, type Variant } from './api'
 import { Refresh } from './Refresh'
 import { go, href, type Route } from './route'
+import { NoAccess } from './Sharing'
+import { remember } from './spaces'
 import { from } from './Start'
 import { ErrorText } from './ui'
 import { VariantPage } from './VariantPage'
@@ -14,7 +16,8 @@ export function ProjectPage({ route }: { route: Route }) {
   const project = useQuery({
     queryKey: ['project', id],
     queryFn: () => call<Project>(`/projects/${encodeURIComponent(id)}`),
-    refetchInterval: ({ state }) => (state.data?.status === 'working' ? 700 : false),
+    // After an error, it can be shared meanwhile
+    refetchInterval: ({ state }) => (state.error ? 5000 : state.data?.status === 'working' ? 700 : false),
   })
   // After a refresh, nothing that was asked for before is true for sure. What is still shown was not read again
   const client = useQueryClient()
@@ -29,6 +32,9 @@ export function ProjectPage({ route }: { route: Route }) {
   // The lists of what can be compared say which variants were read
   const status = project.data?.status
   useEffect(() => { if (status) void client.invalidateQueries({ queryKey: ['projects'] }) }, [client, status, refreshed])
+  // “All projects” goes back to the workspace of this one
+  const workspace = project.data?.workspace
+  useEffect(() => { if (workspace) remember(workspace) }, [workspace])
   const variants = project.data?.variants ?? []
   const chosen = variants.find((v) => v.id === route.variant)
   const first = variants.find((v) => v.status === 'ready')
@@ -36,6 +42,7 @@ export function ProjectPage({ route }: { route: Route }) {
     if (!route.variant && first) go(href(id, first.id), true)
   }, [route.variant, first, id])
 
+  if (project.error instanceof ApiError && project.error.status === 404) return <NoAccess what="this project" of={{ project_id: id }} />
   if (project.error) return <main className="center"><ErrorText error={project.error} /><a href={href()}>All projects</a></main>
   if (!project.data) return null
   if (project.data.status === 'uploading') return <main className="center"><p>This upload is not complete.</p><a href={href()}>All projects</a></main>
@@ -56,6 +63,7 @@ function Head({ project, route }: { project: Project; route: Route }) {
   return createPortal(
     <>
       <span className="name project-name" title={from(project)}>{project.name}</span>
+      {project.role === 'view' && <span className="tag">View only</span>}
       {project.variants.length > 0 && (
         <select aria-label="Variant" value={route.variant ?? ''}
           onChange={(e) => go(href(project.id, e.target.value, ['compare', 'pair', 'source'].includes(route.view) ? undefined : route.view, { id: route.query.get('id') ?? undefined }))}>
@@ -64,7 +72,7 @@ function Head({ project, route }: { project: Project; route: Route }) {
         </select>
       )}
       {project.of ? <a className="button" href={href(project.of, route.variant)}>Go to the current version</a> : project.source.kind === 'upload' && (
-        <><Refresh key={project.id} project={project} variant={route.variant} /><Versions project={project} variant={route.variant} /></>
+        <>{project.role !== 'view' && <Refresh key={project.id} project={project} variant={route.variant} />}<Versions project={project} variant={route.variant} /></>
       )}
     </>, slot)
 }

@@ -12,8 +12,21 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     data_dir: Path = Path("./data")
-    # Names that the page is opened with. Another name is refused: there is no login, and a foreign
-    # web page could otherwise give itself the address of this server and read everything.
+    # Everyone signs in with Microsoft Entra ID (Azure AD). Without these two, the server does not
+    # start.
+    aad_tenant_id: str = ""
+    aad_client_id: str = ""
+    aad_authority: str = "https://login.microsoftonline.com"
+    # Only these user name domains may sign in, for example '["example.com"]'. Empty: the whole
+    # tenant.
+    aad_allowed_domains: list[str] = []
+    # User names or object IDs of people who can do in every workspace what its owner can do, for
+    # example '["ann@example.com"]'
+    admins: list[str] = []
+    session_hours: int = Field(default=12, ge=1)
+    cookie_secure: bool = True  # browsers also accept such a cookie from http://localhost
+
+    # Names that the page is opened with. Another name is refused.
     allowed_hosts: list[str] = ["localhost", "127.0.0.1"]
     # Projects that are read at the same time. Each needs a CPU core and some hundred MB.
     workers: int = Field(default=2, ge=1)
@@ -35,6 +48,13 @@ class Settings(BaseSettings):
 
     # The Word file has at most so many rows of each table. The Excel file has all of them.
     word_rows: int = Field(default=60, ge=1)
+
+    def check_login(self) -> None:
+        if not (self.aad_tenant_id and self.aad_client_id):
+            raise RuntimeError(
+                "Set AAD_TENANT_ID and AAD_CLIENT_ID. Everyone has to sign in with Microsoft, "
+                "see “Login” in README.md."
+            )
 
 
 _settings: Settings | None = None

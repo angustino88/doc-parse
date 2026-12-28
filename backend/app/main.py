@@ -2,10 +2,9 @@ import logging
 import re
 import tempfile
 from collections.abc import Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, FastAPI, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -13,7 +12,22 @@ from pydantic import BaseModel, Field, SecretStr
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app import browse, compare, diff, github, projects, refresh, related, reviews, versions
+from app import (
+    access,
+    browse,
+    compare,
+    diff,
+    github,
+    projects,
+    refresh,
+    related,
+    reviews,
+    store,
+    tls,
+    versions,
+    workspaces,
+)  # fmt: skip
+from app.access import CurrentUser, Db, may_edit
 from app.config import get_settings
 from app.errors import ToolError
 from app.export import Selection, changes, excel, json_file, word
@@ -32,20 +46,16 @@ REPORTS = {"xlsx": changes.write_excel, "docx": changes.write_word}
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    get_settings().check_login()
+    tls.context()  # a company certificate that cannot be used is better noticed now than at a login
+    store.prepare()
     projects.root().mkdir(parents=True, exist_ok=True)
+    with closing(store.connect()) as db:
+        workspaces.match_folders(db)
     app.state.work = projects.Work()
     app.state.work.resume()
     yield
     app.state.work.stop()
-
-
-def same_origin(request: Request) -> None:
-    """Another web page in the same browser must not upload or delete anything."""
-    origin = request.headers.get("origin")
-    if request.method in ("GET", "HEAD") or not origin:
-        return
-    if urlsplit(origin).netloc.lower() != request.headers.get("host", "").lower():
-        raise ToolError("This request comes from another page.", 403)
 
 
 app = FastAPI(
@@ -55,8 +65,9 @@ app = FastAPI(
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
 )
+app.add_middleware(access.LoginBeforeUpload)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=get_settings().allowed_hosts)
-router = APIRouter(prefix="/api/v1", dependencies=[Depends(same_origin)])
+router = APIRouter()  # all of it needs a login, and the project of the address, see the end
 
 
 @app.exception_handler(ToolError)
@@ -89,13 +100,20 @@ class Kept(BaseModel):
     kept: bool
 
 
+class Moved(BaseModel):
+    workspace: str = Field(max_length=100)
+
+
+class Shared(BaseModel):
+    shared: bool
+
+
 class Review(BaseModel):
     kind: str = Field(max_length=200)  # the ID of a table, "files" or "settings"
     subject: str = Field(max_length=1000)
     print: str = Field(pattern="^[0-9a-f]{16}$")
     state: Literal["", "ok", "bad"] = ""
     comment: str = Field(default="", max_length=2000)
-    by: str = Field(default="", max_length=80)  # as they call themselves: there is no login
 
 
 class Read(BaseModel):
@@ -109,17 +127,31 @@ def info() -> dict:
 
 
 @router.get("/projects")
-def list_projects(versions: bool = False) -> list[dict]:
-    return projects.everything(versions)
+def list_projects(db: Db, user: CurrentUser, versions: bool = False, also: str = "") -> list[dict]:
+    """Of all workspaces that the person takes part in. `also`: of this one too, if it is an
+    administrator who asks."""
+    there = [row["id"] for row in workspaces.Access(db, user).visible(also)]
+    return workspaces.describe(db, user, projects.everything(versions, there))
+
+
+def _seen(db: Db, user: CurrentUser, project: dict) -> dict:
+    """With what the person can do."""
+    found = workspaces.describe(db, user, [project])
+    if not found:
+        raise ToolError("This project is not there any more, or is not shared with you.", 404)
+    return found[0]
 
 
 @router.post("/projects")
-def new_project(body: NewProject) -> dict:
-    return projects.create(body.name, {"kind": "upload", "label": body.label})
+def new_project(body: NewProject, db: Db, user: CurrentUser, workspace: str = "") -> dict:
+    source = {"kind": "upload", "label": body.label}
+    return _seen(db, user, workspaces.add_project(db, user, workspace, body.name, source))
 
 
 @router.post("/projects/github")
-def from_github(body: NewFromGitHub, request: Request) -> dict:
+def from_github(
+    body: NewFromGitHub, request: Request, db: Db, user: CurrentUser, workspace: str = ""
+) -> dict:
     found = github.repository(body.address)
     source = {
         "kind": "github", "address": f"https://{found.host}/{found.owner}/{found.name}",
@@ -127,40 +159,52 @@ def from_github(body: NewFromGitHub, request: Request) -> dict:
     }  # fmt: skip
     if found.rest and not source["ref"]:
         source["address"] += f"/tree/{found.rest}"
-    project = projects.create(found.name, source)
-    return request.app.state.work.start(
-        project["id"], token=body.token.get_secret_value().strip()
-    )  # fmt: skip
+    project = workspaces.add_project(db, user, workspace, found.name, source)
+    token = body.token.get_secret_value().strip()
+    return _seen(db, user, request.app.state.work.start(project["id"], token=token))
 
 
 @router.post("/projects/example")
-def example(request: Request) -> dict:
-    project = projects.create("Example", {"kind": "example", "label": "Invented files"})
-    return request.app.state.work.start(project["id"])
+def example(request: Request, db: Db, user: CurrentUser, workspace: str = "") -> dict:
+    source = {"kind": "example", "label": "Invented files"}
+    project = workspaces.add_project(db, user, workspace, "Example", source)
+    return _seen(db, user, request.app.state.work.start(project["id"]))
 
 
 @router.get("/projects/{project_id}")
-def get_project(project_id: str) -> dict:
-    return projects.load(project_id)
+def get_project(project_id: str, db: Db, user: CurrentUser) -> dict:
+    return _seen(db, user, projects.load(project_id))
 
 
-@router.delete("/projects/{project_id}", status_code=204)
-def delete_project(project_id: str) -> None:
-    projects.delete(project_id)
+@router.delete("/projects/{project_id}", status_code=204, dependencies=[may_edit])
+def delete_project(project_id: str, db: Db) -> None:
+    workspaces.delete_project(db, project_id)
 
 
-@router.post("/projects/{project_id}/files")
-def add_files(project_id: str, files: list[UploadFile]) -> dict:
-    return projects.receive(
-        project_id, [(f.filename or "", f.file, f.size or 0) for f in files]
-    )  # fmt: skip
+@router.put("/projects/{project_id}/workspace")
+def move_project(project_id: str, body: Moved, db: Db, user: CurrentUser) -> dict:
+    workspaces.move_project(db, user, project_id, body.workspace)
+    return _seen(db, user, projects.load(project_id))
 
 
-@router.post("/projects/{project_id}/start")
-def start(project_id: str, request: Request) -> dict:
+@router.put("/projects/{project_id}/shared")
+def share_project(project_id: str, body: Shared, db: Db, user: CurrentUser) -> dict:
+    """With everybody who signs in, to view."""
+    workspaces.share_project(db, user, project_id, body.shared)
+    return _seen(db, user, projects.load(project_id))
+
+
+@router.post("/projects/{project_id}/files", dependencies=[may_edit])
+def add_files(project_id: str, files: list[UploadFile], db: Db, user: CurrentUser) -> dict:
+    sent = [(f.filename or "", f.file, f.size or 0) for f in files]
+    return _seen(db, user, projects.receive(project_id, sent))
+
+
+@router.post("/projects/{project_id}/start", dependencies=[may_edit])
+def start(project_id: str, request: Request, db: Db, user: CurrentUser) -> dict:
     if projects.load(project_id)["status"] != "uploading":
         raise ToolError("This project was already started.", 409)
-    return request.app.state.work.start(project_id)
+    return _seen(db, user, request.app.state.work.start(project_id))
 
 
 @router.get("/projects/{project_id}/source")
@@ -168,36 +212,42 @@ def get_source_files(project_id: str) -> list[dict]:
     return refresh.list_files(project_id)
 
 
-@router.post("/projects/{project_id}/update")
+@router.post("/projects/{project_id}/update", dependencies=[may_edit])
 def begin_update(project_id: str) -> dict:
     return refresh.begin(project_id)
 
 
-@router.post("/projects/{project_id}/update/{update}/files", status_code=204)
+@router.post(
+    "/projects/{project_id}/update/{update}/files", status_code=204, dependencies=[may_edit]
+)
 def add_update_files(project_id: str, update: str, files: list[UploadFile]) -> None:
     refresh.receive(project_id, update, [(f.filename or "", f.file) for f in files])
 
 
-@router.post("/projects/{project_id}/update/{update}/apply")
-def apply_update(project_id: str, update: str, body: Refreshed, request: Request) -> dict:
+@router.post("/projects/{project_id}/update/{update}/apply", dependencies=[may_edit])
+def apply_update(
+    project_id: str, update: str, body: Refreshed, request: Request, db: Db, user: CurrentUser
+) -> dict:
     project, changed, wanted = refresh.apply(project_id, update, body.paths)
     if wanted:
         request.app.state.work.submit(project_id, wanted)
     before = versions.before(project) if changed else None
-    return {"project": project, "changed": changed, "read": wanted, "before": before}
+    shown = _seen(db, user, project)
+    return {"project": shown, "changed": changed, "read": wanted, "before": before}
 
 
-@router.post("/projects/{project_id}/keep")
-def keep_version(project_id: str, body: Kept) -> dict:
-    return versions.keep(project_id, body.kept)
+@router.post("/projects/{project_id}/keep", dependencies=[may_edit])
+def keep_version(project_id: str, body: Kept, db: Db, user: CurrentUser) -> dict:
+    return _seen(db, user, versions.keep(project_id, body.kept))
 
 
 @router.post("/projects/{project_id}/read")
-def read_variants(project_id: str, body: Read, request: Request) -> dict:
+def read_variants(project_id: str, body: Read, request: Request, db: Db, user: CurrentUser) -> dict:
+    """Changes nothing that somebody has made, so who can only view the project can do it too."""
     known = {v["id"] for v in projects.load(project_id)["variants"]}
     if not body.variants or not set(body.variants) <= known:
         raise ToolError("This variant is not in the project.", 404)
-    return request.app.state.work.start(project_id, body.variants)
+    return _seen(db, user, request.app.state.work.start(project_id, body.variants))
 
 
 # What was read
@@ -456,19 +506,23 @@ def _reviews(project_id: str, results: tuple[Result, Result], other: str) -> lis
 
 
 @router.get("/projects/{project_id}/compare/reviews")
-def get_reviews(project_id: str, results: Pair, other: str = "") -> dict:
+def get_reviews(project_id: str, results: Pair, db: Db, user: CurrentUser, other: str = "") -> dict:
     found = _reviews(project_id, results, other)
-    return {"reviews": found, "counts": reviews.counts(*results, found)}
+    row = workspaces.need_project(db, user, other or project_id)
+    may_edit = workspaces.Access(db, user).of_project(row) != "view"
+    return {"reviews": found, "counts": reviews.counts(*results, found), "may_edit": may_edit}
 
 
 @router.put("/projects/{project_id}/compare/reviews")
 def save_reviews(
     project_id: str, results: Pair, body: Annotated[list[Review], Field(max_length=1000)],
-    other: str = "",
+    db: Db, user: CurrentUser, other: str = "",
 ) -> dict:  # fmt: skip
+    """They belong to the later side, so that is the one to have the right for."""
+    workspaces.need_project(db, user, other or project_id, "edit")
     variant = results[1].index["variant"]["id"]
-    reviews.save(other or project_id, variant, [r.model_dump() for r in body])
-    return get_reviews(project_id, results, other)
+    reviews.save(other or project_id, variant, [r.model_dump() | {"by": user.name} for r in body])
+    return get_reviews(project_id, results, db, user, other)
 
 
 @router.get("/projects/{project_id}/compare/files")
@@ -539,4 +593,7 @@ def _document(write: Callable[[Path], None], kind: str, name: str) -> FileRespon
     )  # fmt: skip
 
 
-app.include_router(router)
+# For every endpoint of these routers, so a new one cannot be public by accident
+app.include_router(router, prefix="/api/v1", dependencies=access.SIGNED_IN)
+app.include_router(access.router, prefix="/api/v1", dependencies=access.SIGNED_IN)
+app.include_router(access.login_router, prefix="/api/v1", dependencies=[access.SAME_ORIGIN])

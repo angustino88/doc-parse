@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { call, type Project, type Variant } from './api'
+import { call, type Project, search, type Variant } from './api'
 import type { Route } from './route'
 
-/** With the earlier versions of each project, the last one first. */
-export const useAll = () => useQuery({ queryKey: ['projects', 'all'], queryFn: () => call<Project[]>('/projects?versions=true') })
+/** All projects that this person can open, with the earlier versions of each one, the last one first. `own` is the one on the page: an administrator only sees its workspace when asking for it. */
+export const useAll = (own: Project) => useQuery({
+  queryKey: ['projects', 'all', own.workspace], queryFn: () => call<Project[]>(`/projects${search({ versions: true, also: own.workspace ?? '' })}`),
+})
 
 /** The project, for all of its versions. */
 export const familyOf = (p: Project) => p.of ?? p.id
@@ -13,7 +15,7 @@ export const inOrder = <T, U>(swap: boolean, a: T, b: U): [T | U, T | U] => (swa
 
 /** The variant to compare with: `in` is its project, `with` is the variant. Without them, the version before, or the first other one. */
 export function useOther(route: Route, project: Project, variant: Variant, own: boolean) {
-  const all = useAll()
+  const all = useAll(project)
   const projects = (all.data ?? []).map((p) => (p.id === project.id ? project : p))
   const read = (p?: Project) => (p?.variants ?? []).filter((v) => v.status === 'ready' && (own || p!.id !== project.id || v.id !== variant.id))
   const usable = projects.filter((p) => read(p).length > 0)

@@ -8,6 +8,8 @@
     <data>/<id>/reviews.json    what people say about differences, see reviews.py
     <data>/<id>/versions/<n>/   the same again, from before a refresh, see versions.py
 
+Whose projects they are is in a database, see workspaces.py.
+
 Only one side writes project.json at a time: the API until the work starts, then the work.
 """
 
@@ -64,9 +66,14 @@ def write(path: Path, project: dict) -> None:
     temporary.replace(path / "project.json")
 
 
-def everything(versions: bool = False) -> list[dict]:
-    """All projects, the newest one first. If asked for, with the versions of each one behind it."""
-    found = sorted(_read(root().glob("*/project.json")), key=lambda p: p["created"], reverse=True)
+def everything(versions: bool = False, only: Iterable[str] | None = None) -> list[dict]:
+    """All projects, or `only` some, the newest one first. If asked for, with the versions of each
+    one behind it."""
+    paths = (
+        root().glob("*/project.json") if only is None
+        else (root() / id / "project.json" for id in only)
+    )  # fmt: skip
+    found = sorted(_read(paths), key=lambda p: p["created"], reverse=True)
     if not versions:
         return found
     return [one for p in found for one in (p, *versions_of(root() / p["id"]))]

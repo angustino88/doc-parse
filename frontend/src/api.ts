@@ -13,7 +13,20 @@ export interface Project {
   source: { kind: 'upload' | 'github' | 'example'; label?: string; address?: string; ref?: string; commit?: string; folder?: string }
   status: 'uploading' | 'working' | 'ready' | 'failed'; step: string; progress: number; error: string
   files: number; variants: Variant[]
+  /** Null: only the project itself is shared, with everyone. `role` is what this person can do */
+  workspace: string | null; role: Role; shared: boolean; added_by: string
 }
+export type Role = 'view' | 'edit' | 'owner'
+export interface User { id: string; name: string; username: string; admin: boolean }
+export interface LoginConfig { authority: string; client_id: string }
+/** `first`: the one that its owner always has. The key of the link is only there for the owner. */
+export interface Workspace {
+  id: string; name: string; role: Role; owner: string; mine: boolean; first: boolean
+  projects: number; members: number; is_new: boolean; link_key: string | null; link_edit: boolean
+}
+export interface Member { user_id: string; name: string; username: string; can_edit: boolean }
+export interface Person { name: string; username: string }
+export interface AccessRequest extends Person { workspace_id: string; workspace: string; user_id: string; project: string | null }
 export interface Module {
   name: string; group: string; about: string; files: string[]; version: string; generator: string; editors: string[]; configured: boolean
 }
@@ -78,6 +91,18 @@ function reason(status: number, body: unknown): string {
   return `The server answered with an error (${status}).`
 }
 
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message) }
+}
+
+const ME = '/auth/me'
+
+/** Any request can find out that the session has ended. Then the page asks who this is, so that question must not say it again. */
+function failed(path: string, status: number, body: unknown): ApiError {
+  if (status === 401 && path !== ME) dispatchEvent(new Event('session-ended'))
+  return new ApiError(reason(status, body), status)
+}
+
 export async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let answer: Response
   try {
@@ -90,7 +115,7 @@ export async function call<T>(path: string, method = 'GET', body?: unknown): Pro
     throw new Error('The server cannot be reached.')
   }
   const data = answer.status === 204 ? null : await answer.json().catch(() => null)
-  if (!answer.ok) throw new Error(reason(answer.status, data))
+  if (!answer.ok) throw failed(path, answer.status, data)
   return data as T
 }
 
@@ -101,7 +126,7 @@ export function send(path: string, form: FormData, progress: (bytes: number) => 
     request.open('POST', ROOT + path)
     request.responseType = 'json'
     request.upload.onprogress = (event) => progress(event.loaded)
-    request.onload = () => (request.status < 300 ? done() : fail(new Error(reason(request.status, request.response))))
+    request.onload = () => (request.status < 300 ? done() : fail(failed(path, request.status, request.response)))
     request.onerror = () => fail(new Error('The connection to the server was lost.'))
     request.onabort = () => fail(new DOMException('Cancelled', 'AbortError'))
     signal.addEventListener('abort', () => request.abort())

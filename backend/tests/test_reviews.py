@@ -57,7 +57,8 @@ def test_a_review_holds_as_long_as_the_difference(client, upload, refresh, compa
     refresh(project, with_id(files, 504))
     now = compared(f"{project}-1", project)
     (event,) = now.objects()
-    assert now.objects(review="open") == [event] and now.said() == {"reviews": [], "counts": {}}
+    assert now.objects(review="open") == [event]
+    assert now.said() == {"reviews": [], "counts": {}, "may_edit": True}
     answer = now.say(EVENTS, event, state="bad", comment=" Why? ", by="Reviewer")
     assert answer["counts"] == {EVENTS: {"ok": 0, "bad": 1}}
     (review,) = answer["reviews"]
@@ -139,16 +140,16 @@ def test_the_reports_have_the_reviews(client, upload, compared):
     objects = list(book["Objects"].iter_rows(values_only=True))
     assert objects[1][-3:] == ("OK", "=1+1 agreed", "Reviewer")
     settings = {r[1]: r[-3:] for r in book["Settings"].iter_rows(values_only=True)}
-    assert settings["DEM_CFG_NEWSWITCH"] == ("Not OK", "Not wanted", None)
+    assert settings["DEM_CFG_NEWSWITCH"] == ("Not OK", "Not wanted", "Reviewer")
     sources = {r[0]: r[-3:] for r in book["Source files"].iter_rows(values_only=True)}
-    assert sources[DEM] == (None, "Only a question", None)
+    assert sources[DEM] == (None, "Only a question", "Reviewer")
     summary = [r[:4] for r in book["Summary"].iter_rows(values_only=True)]
     at = summary.index(("Review", "OK", "Not OK", "Open"))
     assert ("Diagnostic events", 1, 0, 0) in summary[at:]
     assert any(r[0] == "Settings" and r[1:3] == (0, 1) for r in summary[at:])
     document = Document(io.BytesIO(pair.get("/export/docx").content))
     texts = [c.text for t in document.tables for r in t.rows for c in r.cells]
-    assert "OK: =1+1 agreed (Reviewer)" in texts and "Not OK: Not wanted" in texts
+    assert "OK: =1+1 agreed (Reviewer)" in texts and "Not OK: Not wanted (Reviewer)" in texts
 
 
 def test_wrong_reviews_and_deleted_projects(client, upload, compared, settings):
