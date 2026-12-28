@@ -161,12 +161,8 @@ def from_github(
     body: NewFromGitHub, request: Request, db: Db, user: CurrentUser, workspace: str = ""
 ) -> dict:
     found, ref, folder = github.chosen(body.address, body.ref, body.folder)
-    source = {
-        "kind": "github", "address": f"https://{found.host}/{found.owner}/{found.name}",
-        "ref": ref, "folder": folder,
-    }  # fmt: skip
-    if found.rest:
-        source["address"] += f"/tree/{found.rest}"
+    # "github" is every repository, also in Bitbucket: the address says where it is
+    source = {"kind": "github", "address": found.address, "ref": ref, "folder": folder}
     project = workspaces.add_project(db, user, workspace, found.name, source)
     token = body.token.get_secret_value().strip()
     return _seen(db, user, request.app.state.work.start(project["id"], token=token))

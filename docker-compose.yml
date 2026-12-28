@@ -28,7 +28,7 @@ services:
       AAD_ALLOWED_DOMAINS: ${AAD_ALLOWED_DOMAINS:-[]}
       ADMINS: ${ADMINS:-[]}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-["localhost", "127.0.0.1"]}
-      GITHUB_HOSTS: ${GITHUB_HOSTS:-["github.com"]}
+      GITHUB_HOSTS: ${GITHUB_HOSTS:-["github.com", "bitbucket.org"]}
       WORKERS: ${WORKERS:-2}
       WORD_ROWS: ${WORD_ROWS:-60}
       KEEP_VERSIONS: ${KEEP_VERSIONS:-10}

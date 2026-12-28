@@ -31,10 +31,12 @@ class GitError(Exception):
 class Git:
     """One bare repository in the folder `work`, which has to be deleted afterwards."""
 
-    def __init__(self, address: str, token: str, work: Path, progress: Callable[[int], None]):
+    def __init__(
+        self, address: str, token: str, work: Path, progress: Callable[[int], None], user: str
+    ):
         self.address, self.work, self.progress = address, work, progress
         self.repository = work / "repository"
-        self.environment = _environment(token, work)
+        self.environment = _environment(user, token, work)
         self._run("init", "--quiet", "--bare", str(self.repository), there=False)
         self._run("remote", "add", "origin", address)
 
@@ -170,7 +172,7 @@ def _stop(process: subprocess.Popen) -> None:
         process.wait()
 
 
-def _environment(token: str, work: Path) -> dict[str, str]:
+def _environment(user: str, token: str, work: Path) -> dict[str, str]:
     """Only these settings count, not those of the PC. The token is in no file and no command."""
     settings = {
         "protocol.allow": "never", f"protocol.{_PROTOCOL}.allow": "always",
@@ -180,7 +182,7 @@ def _environment(token: str, work: Path) -> dict[str, str]:
         "gc.auto": "0", "maintenance.auto": "false",
     }  # fmt: skip
     if token:
-        login = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+        login = base64.b64encode(f"{user}:{token}".encode()).decode()
         settings["http.extraHeader"] = f"Authorization: Basic {login}"
     if certificates := tls.bundle(work / "certificates.pem"):
         settings["http.sslCAInfo"] = str(certificates)
@@ -219,7 +221,7 @@ def explain(text: str, host: str, token: str) -> ToolError:
     if re.search(r"too slow|timed out|timeout", text, re.I):
         return ToolError(f"{host} did not answer in time.")
     if re.search(r"error: 429|rate limit", text, re.I):
-        return ToolError("GitHub refused this: too many requests. Try it again later.")
+        return ToolError(f"{host} refused this: too many requests. Try it again later.")
     if re.search(r"could not read Username|Authentication failed|not found|error: 40[134]", text):
         if token:
             return ToolError(

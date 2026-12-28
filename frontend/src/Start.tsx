@@ -44,7 +44,7 @@ export function Start({ at }: { at?: string }) {
         {own && <button onClick={() => setSharing(true)}>{local ? 'Edit' : own.role === 'owner' ? 'Share' : 'People'}</button>}
         {own && !own.mine && <span className="muted small">of {own.owner}{own.role === 'view' && ', view only'}</span>}
       </div>
-      {own && own.role !== 'view' && <div className="ways"><Upload key={own.id} space={own.id} /><GitHub space={own.id} /></div>}
+      {own && own.role !== 'view' && <div className="ways"><Upload key={own.id} space={own.id} /><Repository space={own.id} /></div>}
       <Projects key={own?.id ?? EVERYONE} all={all} current={current} />
       {sharing && own && <SpaceDialog key={`people ${own.id}`} space={own} onClose={() => setSharing(false)} />}
     </main>
@@ -140,7 +140,7 @@ function Choose({ label, folder, onChosen }: { label: string; folder?: boolean; 
   )
 }
 
-function GitHub({ space }: { space: string }) {
+function Repository({ space }: { space: string }) {
   const info = useQuery({ queryKey: ['info'], queryFn: () => call<Info>('/info'), staleTime: Infinity })
   const [address, setAddress] = useState('')
   const [ref, setRef] = useState('')
@@ -151,14 +151,17 @@ function GitHub({ space }: { space: string }) {
     onSuccess: (project) => go(href(project.id)),
   })
   const submit = (event: FormEvent) => { event.preventDefault(); load.mutate() }
+  const hosts = info.data?.github_hosts ?? ['github.com']
+  const bitbucket = hosts.includes('bitbucket.org')
+  const services = [hosts.some((h) => h !== 'bitbucket.org') && 'GitHub', bitbucket && 'Bitbucket'].filter(Boolean).join(' or ')
   return (
     <section className="way">
-      <h2>From GitHub</h2>
-      {load.isPending || load.isSuccess ? <Loading now text="Loading from GitHub" /> : <form onSubmit={submit}>
+      <h2>From {services}</h2>
+      {load.isPending || load.isSuccess ? <Loading now text={`Loading from ${/^(https?:\/\/)?([^/@]*@)?bitbucket\.org\b/i.test(address.trim()) ? 'Bitbucket' : 'GitHub'}`} /> : <form onSubmit={submit}>
         <label>Address of the repository
-          <input required value={address} onChange={(e) => setAddress(e.target.value)} placeholder={`https://${info.data?.github_hosts[0] ?? 'github.com'}/owner/name`} />
+          <input required value={address} onChange={(e) => setAddress(e.target.value)} placeholder={`https://${hosts[0]}/owner/name`} />
         </label>
-        <p className="muted small">It can also be the link of a folder on GitHub. Then only this folder and the headers around it are loaded.</p>
+        <p className="muted small">It can also be the link of a folder on {services}. Then only this folder and the headers around it are loaded.</p>
         <div className="pair">
           <label>Branch, tag or commit<input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Default branch" /></label>
           <label>Folder with the configurations<input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="All folders" /></label>
@@ -166,7 +169,7 @@ function GitHub({ space }: { space: string }) {
         <label>Token, for a private repository
           <input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
         </label>
-        <p className="muted small">The token needs to read the contents of the repository and nothing else. It is used once and not stored.</p>
+        <p className="muted small">The token needs to read the contents of the repository and nothing else. It is used once and not stored.{bitbucket && ' For Bitbucket, this is an API token with the scope read:repository:bitbucket, or an access token of the repository.'}</p>
         <div><button className="primary">Load</button></div>
       </form>}
       <ErrorText error={load.error} />

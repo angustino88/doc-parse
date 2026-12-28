@@ -77,7 +77,7 @@ function useLate(now = false): boolean {
   return late
 }
 
-/** The one thing to show while somebody waits, whatever is loaded: from this PC, from GitHub or from the server. */
+/** The one thing to show while somebody waits, whatever is loaded: from this PC, from GitHub or Bitbucket, or from the server. */
 export function Loading({ text, progress, small, now, children }: Props) {
   const late = useLate(now) ? ' late' : ''
   if (small) return <div className={`loading-small${late}`} role="status"><Muncher small /><span>{text}…</span></div>
