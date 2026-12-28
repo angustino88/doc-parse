@@ -18,7 +18,7 @@ from pathlib import Path
 import xlsxwriter
 from openpyxl import load_workbook
 
-from app.arxml.document import Container
+from app.arxml.document import Container, Fresh
 from app.arxml.draft import Draft
 from app.arxml.edits import Edit
 from app.arxml.rows import columns, of_kind, values_of
@@ -185,7 +185,8 @@ def take(
             "The ARXML files changed after this file was made. Values that changed since then "
             "are set back to those of this file, so look at the list."
         )
-    for title, kind, rows in sheets:
+    # What is outside comes first, because a new container can have others that are new too
+    for title, kind, rows in sorted(sheets, key=lambda s: s[1].count("/")):
         place = f"{title}, row" if title else "Row"
         there = of_kind(edit.documents, kind)
         if not there:
@@ -219,6 +220,7 @@ def take(
                             f"“{container.name}” goes, but {uses} references to it stay."
                         )
                     edit.remove(file, container, False)
+    edit.incomplete()
     return errors
 
 
@@ -261,11 +263,27 @@ def _add(edit: Edit, there: list, kind: str, row: dict[str, str], known: Iterabl
         if len(parents) > 1:
             raise ToolError(f"“{name}” is new, so it needs a “Parent”.")
         parent = parents.pop()
-    places = [(f, c) for f, c in edit.at(parent) if not file or f == file]
-    if not places:
-        raise ToolError(f"There is no “{parent}”{f' in {file}' if file else ''}.")
-    # A container in several files: where most others of this kind are
-    count = [sum(1 for f, c in there if f == place[0]) for place in places]
-    file, outer = places[count.index(max(count))]
+    file, outer = _outer(edit, there, kind, parent, file)
     values = {c: _lines(row[c]) for c in known if _lines(row.get(c, "")) and row[c] != _CUT}
     edit.new(file, outer, kind, name, values)
+
+
+def _outer(
+    edit: Edit, there: list, kind: str, path: str, file: str
+) -> tuple[str, Container | Fresh]:  # fmt: skip
+    """Where a new container goes: into one of the files, or into another new one."""
+    if fresh := edit.fresh.get(path):
+        if file and file != fresh.file:
+            raise ToolError(f"“{path}” is new too, and goes into {fresh.file}.")
+        return fresh.file, fresh
+    if places := [(f, c) for f, c in edit.at(path) if not file or f == file]:
+        # A container in several files: where most others of this kind are
+        count = [sum(1 for f, c in there if f == place[0]) for place in places]
+        return places[count.index(max(count))]
+    # One without values has nothing to fill in, so it is made on the way. The page shows it first
+    above, _, name = path.rpartition("/")
+    own = edit.patterns.parents.get(kind, "")
+    if own in edit.patterns.parents and not edit.patterns.known.get(own):
+        file, outer = _outer(edit, of_kind(edit.documents, own), own, above, file)
+        return file, edit.new(file, outer, own, name, {})
+    raise ToolError(f"There is no “{path}”{f' in {file}' if file else ''}.")

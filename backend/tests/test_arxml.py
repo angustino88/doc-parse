@@ -7,7 +7,7 @@ import zipfile
 
 import pytest
 
-from app.arxml.document import Changes, Document, NotReadable, Patterns
+from app.arxml.document import Changes, Document, Fresh, NotReadable, Patterns
 from app.sample import sample_files
 
 CFG = "DemoEcu/bsw/cfg"
@@ -421,10 +421,46 @@ def test_deleting_and_adding_in_the_same_place():
     def work(document, changes):
         module, _a, b = document.containers
         changes.remove(b)
-        kind, patterns = "M/K", Patterns([document])
-        changes.add(
-            module, changes.element(patterns.definitions[kind], "C", {"T": ["1"]}, kind, patterns)
-        )
+        changes.add(module, Fresh("", "/P/M/C", "M/K", {"T": ["1"]}))
 
     document = Document(change(SMALL.replace(b"PARTS", b""), work))
     assert [c.name for c in document.containers] == ["M", "A", "C"]
+
+
+# Diagnostics and memory: containers in containers, and references from one module to another
+
+
+EVENT, INHIBIT = "Dem/DemConfigSet/DemEventParameter", "FiM/FiMConfigSet/FiMInhibitionConfiguration"
+
+
+def test_an_event_has_its_new_name_in_fim_too(arxml):
+    one = arxml()
+    row = one.rows(EVENT)[0]
+    plan = one.change("rename", row, name="Other_Event")
+    assert {(c["state"], c["kind"]) for c in plan["changes"]} == {
+        ("renamed", EVENT), ("changed", INHIBIT),
+    }  # fmt: skip
+    assert one.rows(INHIBIT)[0]["values"]["FiMInhEventRef"] == [
+        "/Demo/Dem/DemConfigSet/Other_Event"
+    ]
+    assert set(one.states()) == {f"{CFG}/{m}/{m}_EcucValues.arxml" for m in ("Dem", "FiM")}
+
+
+@pytest.mark.parametrize(("kind", "inside"), [
+    (EVENT, 2), ("NvM/NvMBlockDescriptor", 2), ("Dcm/DcmConfigSet/DcmDsp/DcmDspDid", 1),
+    ("Dcm/DcmConfigSet/DcmDsp/DcmDspDidInfo", 1), ("FiM/FiMConfigSet/FiMFID", 0),
+])  # fmt: skip
+def test_a_copy_has_all_that_is_inside(arxml, kind, inside):
+    one = arxml()
+    row = one.rows(kind)[0]
+    [change] = one.change("copy", row, name="A_Copy")["changes"]
+    assert (change["state"], change["inside"]) == ("new", inside)
+    assert one.row(kind, "A_Copy")["values"] == row["values"]
+
+
+def test_an_address_with_an_ampersand(arxml):
+    one = arxml()
+    row = one.rows("NvM/NvMBlockDescriptor")[0]
+    assert row["values"]["NvMRamBlockDataAddress"] == ["&Demo_Ram_1"]
+    one.change("set", row, values={"NvMRamBlockDataAddress": ["&Other_Ram"]})
+    assert b"<VALUE>&amp;Other_Ram</VALUE>" in one.file(row["file"])

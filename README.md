@@ -152,6 +152,9 @@ under **Notes**.
 Click **ARXML** at the top of a project. It has every container of every module, such as all `ComSignal`, as a table.
 A folder with only ARXML files works too, before there is any code.
 
+This is the same for all modules, such as Com, CanIf, PduR, Dem, FiM, NvM and Dcm. Only the way from a DBC file is for the
+CAN messages alone. Events, DTCs, DIDs and NVRAM blocks come from Excel or CSV.
+
 1. **Change** a value with a click, or many at once.
 2. **Save to my PC** writes the changed files into your folder. **Changed here** shows before what is different.
 3. **Generate** the code with your build tool, as always, for example with ISOLAR or the BCT. The tool does not start it.
@@ -179,6 +182,9 @@ too, with only the columns that you want to change. Before anything changes, the
 
 - An empty cell deletes the value. A column that is not there changes nothing.
 - A new name makes a new container, not another name for the old one.
+- A container inside another one says in `Parent` where it is. Both can be new: a Dem event with its debouncing, or a DID
+  with its signal and its data. For this, download **all of** the module, and add a row in each of the sheets. The page
+  says if something is missing that all others of the kind have.
 - A container that is not in the file stays, unless you tick **Delete the containers that are not in the file**.
 - Several values, such as the signals of an I-PDU, are in one cell, one in each line.
 

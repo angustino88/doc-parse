@@ -10,6 +10,7 @@ from app.arxml.document import (
     Changes,
     Container,
     Document,
+    Fresh,
     NotReadable,
     Patterns,
     Value,
@@ -41,6 +42,8 @@ class Edit:
         self.changes: dict[str, Changes] = {}
         self.notes: list[str] = []
         self.taken: set[str] = set()  # paths of new containers
+        self.fresh: dict[str, Fresh] = {}  # those of them that are no copies
+        self.missing: dict[tuple[str, str], None] = {}  # columns, and what they refer to
         self._references: dict[str, list[tuple[str, tuple[int, int]]]] | None = None
 
     def of(self, file: str) -> Changes:
@@ -85,8 +88,8 @@ class Edit:
             if pattern.reference:
                 if not text.startswith("/") or re.search(r"\s", text):
                     wrong = "a path such as /Package/Module/Container"
-                elif text not in self.taken and not self.at(text) and self._module_of(text):
-                    self.notes.append(f"{column}: there is no “{text}” in these files.")
+                elif not self.at(text) and self._module_of(text):
+                    self.missing[column, text] = None  # it can still come, see result
             elif pattern.dest == "ECUC-BOOLEAN-PARAM-DEF":
                 if text not in _BOOLEAN:
                     wrong = "true or false"
@@ -193,21 +196,47 @@ class Edit:
             level = inner.children
 
     def new(
-        self, file: str, parent: Container, kind: str, name: str, values: dict[str, list[str]]
-    ) -> None:
+        self, file: str, parent: Container | Fresh, kind: str, name: str,
+        values: dict[str, list[str]],
+    ) -> Fresh:  # fmt: skip
+        """The parent can be a new one too, such as an event for its debouncing."""
         if kind not in self.patterns.children(parent.kind):
             raise ToolError("Such a container is not known here.", 404)
-        self.free(parent.path, name)
+        path = self.free(parent.path, name)
         for column, texts in values.items():
             self.check(kind, column, texts)
-        changes = self.of(file)
-        definition = self.patterns.definitions[kind]
-        changes.add(parent, changes.element(definition, name, values, kind, self.patterns))
+        fresh = self.fresh[path] = Fresh(file, path, kind, values)
+        if isinstance(parent, Fresh):
+            parent.children.append(fresh)
+        else:
+            self.of(file).add(parent, fresh)
+        return fresh
+
+    def incomplete(self) -> None:
+        """Says what is not in the new ones, but in all others of their kind."""
+        always: dict[str, set[str]] = {}
+        for _file, container in self.everything():
+            inside = {c.kind for c in container.children}
+            always[container.kind] = always.get(container.kind, inside) & inside
+        without: dict[tuple[str, str], list[str]] = {}
+        for fresh in self.fresh.values():
+            for kind in sorted(always.get(fresh.kind, set()) - {c.kind for c in fresh.children}):
+                without.setdefault((fresh.kind, kind), []).append(fresh.name)
+        for (of, kind), names in without.items():
+            more = f" and {len(names) - 5} more" if len(names) > 5 else ""
+            self.notes.append(
+                f"{', '.join(names[:5])}{more}: there is no {kind.rpartition('/')[2]} inside, "
+                f"which every other {of.rpartition('/')[2]} has."
+            )
 
     # What comes out
 
     def result(self) -> dict[str, bytes]:
         """The new files. Each is read again, so that no mistake of this tool can go on."""
+        for column, path in self.missing:
+            if path not in self.taken:
+                self.notes.append(f"{column}: there is no “{path}” in these files.")
+        self.missing.clear()
         found = {}
         for file, changes in self.changes.items():
             data = changes.result(self.patterns)

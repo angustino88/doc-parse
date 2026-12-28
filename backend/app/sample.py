@@ -916,6 +916,102 @@ def _bus_files() -> dict[str, str]:
     }  # fmt: skip
 
 
+def _diagnostic_files() -> dict[str, str]:
+    """Events with a DTC and the function that they block, NVRAM blocks, and what a tester can
+    read. Here a container has others inside, and those of one module name those of another."""
+
+    def box(*args, **more):
+        return lambda above: _box(above, *args, **more)
+
+    dem, dcm, fim = "/Demo/Dem", "/Demo/Dcm/DcmConfigSet/DcmDsp", "/Demo/FiM/FiMConfigSet"
+    kind = VARIANTS[0]
+    events, functions = _events(kind)[:8], [f"Fid_{t}" for t in _TOPICS[:4]]
+    dtcs = [f"DTC_{_TOPICS[i]}_{i + 1}" for i in range(4)]
+    blocks = [f"NvM_Demo_{t}" for t in _TOPICS[:4]]
+    dids = [
+        ("VehicleSpeed", 0xF40D, 2, "r"),
+        ("BatteryVoltage", 0xF442, 2, "r"),
+        ("CodingData", 0x0100, 4, "rw"),
+    ]
+    debounce = "DemDebounceCounterBased"
+    conditions = [
+        box("DemEnableCondition", c, [("DemEnableConditionId", f"i {i}"), ("DemEnableConditionStatus", "b false")])
+        for i, c in enumerate(["IgnitionOn", "VoltageOk"])
+    ]  # fmt: skip
+    memory = "DemPrimaryMemory"
+    dem_boxes = [
+        box("DemGeneral", "DemGeneral", [("DemTaskTime", "f 0.01"), ("DemDevErrorDetect", "b false")], [
+            *conditions,
+            box("DemEnableConditionGroup", "Group_Driving", [
+                ("DemEnableConditionRef", f"r {dem}/DemGeneral/{c}") for c in ("IgnitionOn", "VoltageOk")]),
+            box("DemOperationCycle", "IgnitionCycle", [("DemOperationCycleId", "i 0")]),
+            box(memory, memory, [("DemMaxNumberEventEntryPrimary", "i 20")]),
+        ]),
+        box("DemConfigSet", "DemConfigSet", [], [
+            *(box("DemDTCAttributes", f"Attributes_{n}", [
+                ("DemDTCPriority", f"i {p}"), ("DemAgingAllowed", "b true"), ("DemAgingCycleCounterThreshold", "i 40"),
+                ("DemMemoryDestinationRef", f"r {dem}/DemGeneral/{memory}")]) for n, p in (("High", 1), ("Low", 10))),
+            *(box("DemDTC", d, [
+                ("DemDtcValue", f"i {0xC10000 + i * 0x100}"), ("DemDTCSeverity", "e DEM_SEVERITY_CHECK_AT_NEXT_HALT"),
+                ("DemDTCAttributesRef", f"r {dem}/DemConfigSet/Attributes_{'Low' if i else 'High'}")])
+                for i, d in enumerate(dtcs)),
+            *(box("DemEventParameter", e, [
+                ("DemEventId", f"i {i + 1}"), ("DemEventKind", "e DEM_EVENT_KIND_SWC"), ("DemEventAvailable", "b true"),
+                ("DemDTCRef", f"r {dem}/DemConfigSet/{dtcs[i % 4]}"),
+                ("DemEnableConditionGroupRef", f"r {dem}/DemGeneral/Group_Driving"),
+                ("DemOperationCycleRef", f"r {dem}/DemGeneral/IgnitionCycle")], [
+                box("DemDebounceAlgorithmClass", "DemDebounceAlgorithmClass", [], [box(debounce, debounce, [
+                    ("DemDebounceCounterFailedThreshold", "i 127"), ("DemDebounceCounterPassedThreshold", "i -128"),
+                    ("DemDebounceCounterIncrementStepSize", f"i {10 + i}"), ("DemDebounceCounterDecrementStepSize", "i 5")])]),
+            ]) for i, e in enumerate(events)),
+        ]),
+    ]  # fmt: skip
+    fim_boxes = [box("FiMConfigSet", "FiMConfigSet", [], [
+        *(box("FiMFID", f, [("FiMFId", f"i {i}")]) for i, f in enumerate(functions)),
+        *(box("FiMInhibitionConfiguration", f"Inhibit_{i + 1}", [
+            ("FiMInhInhibitionMask", "e FIM_LAST_FAILED"), ("FiMInhFunctionIdRef", f"r {fim}/{functions[i % 4]}"),
+            ("FiMInhEventRef", f"r {dem}/DemConfigSet/{e}")]) for i, e in enumerate(events[:6])),
+    ])]  # fmt: skip
+    nvm_boxes = [
+        box("NvMCommon", "NvMCommon", [("NvMApiConfigClass", "e NVM_API_CONFIG_CLASS_3"), ("NvMPollingMode", "b true")]),
+        *(box("NvMBlockDescriptor", n, [
+            ("NvMNvramBlockIdentifier", f"i {i + 2}"), ("NvMNvBlockLength", f"i {4 + 6 * i}"),
+            ("NvMBlockManagementType", "e NVM_BLOCK_NATIVE"), ("NvMBlockUseCrc", "b false"),
+            ("NvMSelectBlockForReadAll", "b true"), ("NvMRamBlockDataAddress", f"s &amp;Demo_Ram_{i + 1}")], [
+            box("NvMTargetBlockReference", "NvMTargetBlockReference", [], [
+                box("NvMFeeRef", "NvMFeeRef", [("NvMNameOfFeeBlock", f"r /Demo/Fee/{n}")])])])
+            for i, n in enumerate(blocks)),
+    ]  # fmt: skip
+    dcm_boxes = [box("DcmConfigSet", "DcmConfigSet", [], [
+        box("DcmDsd", "DcmDsd", [], [box("DcmDsdServiceTable", "ServiceTable", [("DcmDsdSidTabId", "i 0")], [
+            box("DcmDsdService", n, [
+                ("DcmDsdSidTabServiceId", f"i {i}"), ("DcmDsdServiceUsed", "b true"),
+                ("DcmDsdSidTabSessionLevelRef", f"r {dcm}/DcmDspSession/Default"),
+                ("DcmDsdSidTabSessionLevelRef", f"r {dcm}/DcmDspSession/Extended")])
+            for n, i in (("ReadDTCInformation", 0x19), ("ReadDataByIdentifier", 0x22), ("WriteDataByIdentifier", 0x2E))])]),
+        box("DcmDsp", "DcmDsp", [], [
+            box("DcmDspSession", "DcmDspSession", [], [
+                box("DcmDspSessionRow", n, [("DcmDspSessionLevel", f"i {i}"), ("DcmDspSessionP2ServerMax", "f 0.05")])
+                for n, i in (("Default", 1), ("Extended", 3))]),
+            *(box("DcmDspDidInfo", f"DidInfo_{n}", [("DcmDspDidDynamicallyDefined", "b false")], [
+                box(f"DcmDspDid{w}", f"DcmDspDid{w}", [(f"DcmDspDid{w}SessionRef", f"r {dcm}/DcmDspSession/Extended")])
+                for w in ways]) for n, ways in (("r", ("Read",)), ("rw", ("Read", "Write")))),
+            *(box("DcmDspData", f"Data_{n}", [
+                ("DcmDspDataSize", f"i {size * 8}"), ("DcmDspDataUsePort", "e USE_DATA_SYNCH_FNC"),
+                ("DcmDspDataReadFnc", f"s Demo_Read_{n}")]) for n, _id, size, _way in dids),
+            *(box("DcmDspDid", f"DID_{n}", [
+                ("DcmDspDidIdentifier", f"i {id}"), ("DcmDspDidUsed", "b true"), ("DcmDspDidInfoRef", f"r {dcm}/DidInfo_{way}")], [
+                box("DcmDspDidSignal", "Signal", [
+                    ("DcmDspDidDataPos", "i 0"), ("DcmDspDidDataRef", f"r {dcm}/Data_{n}")])])
+                for n, id, _size, way in dids),
+        ]),
+    ])]  # fmt: skip
+    return {
+        "Dem": _values_file("Dem", dem_boxes), "FiM": _values_file("FiM", fim_boxes),
+        "NvM": _values_file("NvM", nvm_boxes), "Dcm": _values_file("Dcm", dcm_boxes),
+    }  # fmt: skip
+
+
 def sample_dbc() -> str:
     """A newer matrix for these messages: one signal is at another place, one is new, one message
     is longer and faster, and two messages are new."""
@@ -971,7 +1067,7 @@ def sample_files() -> dict[str, bytes]:
         _RULE.format(name=n) for n in ("Rule_FullCom", "Rule_Shutdown", "Rule_WakeUp")
     )
     files["DemoEcu/bsw/cfg/BswM/arxml/BswM_Common_EcucValues.arxml"] = _BSWM.replace("RULES", rules)
-    for name, text in _bus_files().items():
+    for name, text in (_bus_files() | _diagnostic_files()).items():
         files[f"DemoEcu/bsw/cfg/{name}/{name}_EcucValues.arxml"] = text
     files["DemoEcu/bsw/inc/Cfg/EcuM_Cfg.h"] = _guarded(
         "EcuM_Cfg.h",

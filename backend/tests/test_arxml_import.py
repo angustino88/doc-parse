@@ -124,6 +124,69 @@ def test_no_table(hub, name, data):
     hub.give("sheet", name, data, status=400, kind=PDU)
 
 
+EVENT = "Dem/DemConfigSet/DemEventParameter"
+DEBOUNCE = f"{EVENT}/DemDebounceAlgorithmClass/DemDebounceCounterBased"
+DID = "Dcm/DcmConfigSet/DcmDsp/DcmDspDid"
+
+
+def add(sheet, **values):
+    """A new row, with the values of the first one where nothing else is said."""
+    names = [c.value for c in sheet[1]]
+    first = dict(zip(names, (c.value for c in sheet[2]))) | {"Parent": None, "File": None}
+    sheet.append([values.get(n, first[n]) for n in names])
+
+
+def test_a_new_event_with_all_that_belongs_to_it(hub):
+    """Its DTC is new too, and its debouncing is in a container that has no values."""
+    book = load_workbook(io.BytesIO(hub.sheet(EVENT, module=True)))
+    assert "DemDebounceAlgorithmClass" not in book.sheetnames
+    own = "/Demo/Dem/DemConfigSet"
+    add(book["DemEventParameter"], Name="Fresh_Event", DemEventId=9, DemDTCRef=f"{own}/DTC_Fresh")
+    add(book["DemDTC"], Name="DTC_Fresh", DemDtcValue=0xC1FF00)
+    inner = f"{own}/Fresh_Event/DemDebounceAlgorithmClass"
+    add(book["DemDebounceCounterBased"], Parent=inner, DemDebounceCounterFailedThreshold=100)
+    book.move_sheet("DemDebounceCounterBased", -20)  # the order of the sheets does not matter
+    plan = hub.give("sheet", "a.xlsx", saved(book), apply="true")
+    assert plan["errors"] == plan["notes"] == []
+    assert {(c["name"], c["inside"]) for c in plan["changes"]} == {
+        ("Fresh_Event", 2), ("DTC_Fresh", 0),
+    }  # fmt: skip
+    found = next(r for r in hub.rows(DEBOUNCE) if r["path"].startswith(inner))
+    assert found["values"]["DemDebounceCounterFailedThreshold"] == ["100"]
+    # It looks as if the editor had written it, so taking out the rest leaves the file as it was
+    gone, _new = lines(sample_files()[found["file"]], hub.file(found["file"]))
+    assert gone == []
+
+
+def test_a_new_event_without_its_debouncing(hub):
+    own = "/Demo/Dem/DemConfigSet"
+    table = f"Name,DemEventId,DemDTCRef\nA,20,{own}/DTC_No\nB,21,\n".encode()
+    notes = hub.give("sheet", "a.csv", table, kind=EVENT)["notes"]
+    assert any(n.startswith("A, B: there is no DemDebounceAlgorithmClass inside") for n in notes)
+    assert f"DemDTCRef: there is no “{own}/DTC_No” in these files." in notes
+
+
+def test_a_parent_that_is_not_there(hub):
+    """A container with values of its own is never made on the way: its name can be a mistake."""
+    for parent in ("/Demo/Dem/DemConfigSet/No_Event/DemDebounceAlgorithmClass", "/Demo/No/X"):
+        table = f"Name,Parent\nDemDebounceCounterBased,{parent}\n".encode()
+        [error] = hub.give("sheet", "a.csv", table, kind=DEBOUNCE)["errors"]
+        assert "There is no" in error
+
+
+def test_a_new_did(hub):
+    """With its signal, its data and the function that reads it."""
+    book = load_workbook(io.BytesIO(hub.sheet(DID, module=True)))
+    dsp = "/Demo/Dcm/DcmConfigSet/DcmDsp"
+    add(book["DcmDspDid"], Name="DID_Fresh", DcmDspDidIdentifier=0xF190)
+    add(book["DcmDspDidSignal"], Parent=f"{dsp}/DID_Fresh", DcmDspDidDataRef=f"{dsp}/Data_Fresh")
+    add(book["DcmDspData"], Name="Data_Fresh", DcmDspDataReadFnc="Demo_Read_Fresh")
+    plan = hub.give("sheet", "a.xlsx", saved(book), apply="true")
+    assert plan["errors"] == plan["notes"] == []
+    [row] = [r for r in hub.rows(f"{DID}/DcmDspDidSignal") if "DID_Fresh" in r["path"]]
+    assert row["values"]["DcmDspDidDataRef"] == [f"{dsp}/Data_Fresh"]
+
+
 # Networks
 
 

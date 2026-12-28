@@ -306,6 +306,21 @@ def pattern_of(document: Document, value: Value) -> Pattern | None:
     )
 
 
+@dataclass(slots=True, eq=False)
+class Fresh:
+    """A new container that is in no file yet, and those that are new in it."""
+
+    file: str
+    path: str
+    kind: str
+    values: dict[str, list[str]]
+    children: list[Fresh] = field(default_factory=list)
+
+    @property
+    def name(self) -> str:
+        return self.path.rpartition("/")[2]
+
+
 class Changes:
     """What to replace in one file. All places are those of the file before the change."""
 
@@ -313,7 +328,7 @@ class Changes:
         self.document = document
         self.parts: list[tuple[int, int, bytes]] = []
         self.values: dict[int, dict[str, list[str]]] = {}  # number of a container: column: texts
-        self.inside: dict[int, list[bytes]] = {}  # new containers, without their indentation
+        self.inside: dict[int, list[bytes | Fresh]] = {}  # new containers
         self.gone: list[Container] = []
 
     def replace(self, span: Span, text: bytes) -> None:
@@ -325,14 +340,17 @@ class Changes:
     def remove(self, container: Container) -> None:
         self.gone.append(container)
 
-    def add(self, parent: Container, element: bytes) -> None:
+    def add(self, parent: Container, element: bytes | Fresh) -> None:
         self.inside.setdefault(parent.number, []).append(element)
 
     def result(self, patterns: Patterns) -> bytes:
         parts = list(self.parts)
         for number in self.values.keys() | self.inside.keys():
             container = self.document.containers[number]
-            inner = self.inside.get(number, [])
+            inner = [
+                self.element(e, patterns) if isinstance(e, Fresh) else e
+                for e in self.inside.get(number, [])
+            ]
             parts += self.of(container, self.values.get(number, {}), inner, patterns)
         away = [self.document.around((c.start, c.end)) for c in self.gone]
         away = [a for a in away if not any(b != a and b[0] <= a[0] and a[1] <= b[1] for b in away)]
@@ -404,11 +422,11 @@ class Changes:
         parts = [pattern.definition, self._text(pattern.opening, text)]
         return b"\n".join([b"<" + tag + b">", *(b"\t" + p for p in parts), b"</" + tag + b">"])
 
-    def element(
-        self, definition: bytes, name: str, values: dict[str, list[str]], kind: str,
-        patterns: Patterns, inner: list[bytes] = (),
-    ) -> bytes:  # fmt: skip
+    def element(self, fresh: Fresh, patterns: Patterns) -> bytes:
         """A new container. Its lines begin with one tab for each level, see _indented."""
+        name, values, kind = fresh.name, fresh.values, fresh.kind
+        definition = patterns.definitions[kind]
+        inner = [self.element(child, patterns) for child in fresh.children]
         lines = [b"<" + CONTAINER.encode() + b">", b"\t<SHORT-NAME>" + self.document.encode(name)
                  + b"</SHORT-NAME>", b"\t" + definition]  # fmt: skip
         new: dict[bytes, list[bytes]] = {}
@@ -419,7 +437,7 @@ class Changes:
                 new.setdefault(block.encode(), []).append(self._value(pattern, text))
         blocks = [(PARAMETERS.encode(), new.get(PARAMETERS.encode(), [])),
                   (REFERENCES.encode(), new.get(REFERENCES.encode(), [])),
-                  (b"SUB-CONTAINERS", list(inner))]  # fmt: skip
+                  (b"SUB-CONTAINERS", inner)]  # fmt: skip
         for tag, elements in blocks:
             if elements:
                 lines.append(b"\t<" + tag + b">")
