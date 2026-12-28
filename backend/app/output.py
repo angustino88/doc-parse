@@ -8,13 +8,26 @@ from pathlib import Path
 import orjson
 
 from app.parsing.configuration import Configuration
+from app.parsing.expression import fits
 from app.parsing.tables import Table
 
 FORMAT = 4  # of what is written here. Results with another one are read again
 
 
 def _write(path: Path, data: object) -> None:
-    path.write_bytes(orjson.dumps(data))
+    try:
+        path.write_bytes(orjson.dumps(data))
+    except TypeError:  # one value that is too large must not cost the whole variant
+        path.write_bytes(orjson.dumps(_without_too_large(data)))
+
+
+def _without_too_large(data: object) -> object:
+    """Those are None, as every value that is not known. The text of the code is still there."""
+    if isinstance(data, dict):
+        return {key: _without_too_large(value) for key, value in data.items()}
+    if isinstance(data, list | tuple):
+        return [_without_too_large(value) for value in data]
+    return None if isinstance(data, int) and not fits(data) else data
 
 
 def read_json(path: Path):
