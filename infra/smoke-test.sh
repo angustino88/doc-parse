@@ -1,19 +1,24 @@
 #!/bin/sh
-# Signs in and reads the example on a running server. It needs the stand-in for Microsoft, see infra/test-login.yml:
+# Reads the example on a running server with LOGIN=none:
+#   infra/smoke-test.sh http://localhost:8090
+# or also signs in, with the stand-in for Microsoft, see infra/test-login.yml:
 #   infra/smoke-test.sh http://localhost:8090 http://localhost:8765
 set -eu
 page="$1"
-microsoft="$2"
+microsoft="${2:-}"
 api="$page/api/v1"
 field() { python3 -c "import json, sys; print(json.load(sys.stdin)['$1'])"; }
 
 curl --fail --silent "$page/" > /dev/null
 code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://evil.example' -X POST "$api/projects/example")"
 test "$code" = 403
-code="$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: $page" -X POST "$api/projects/example")"
-test "$code" = 401
-ann="Cookie: $(python3 "$(dirname "$0")/sign-in.py" "$page" "$microsoft" Ann)"
-bob="Cookie: $(python3 "$(dirname "$0")/sign-in.py" "$page" "$microsoft" Bob)"
+ann="Cookie: none=1"
+if test "$microsoft"; then
+  code="$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: $page" -X POST "$api/projects/example")"
+  test "$code" = 401
+  ann="Cookie: $(python3 "$(dirname "$0")/sign-in.py" "$page" "$microsoft" Ann)"
+  bob="Cookie: $(python3 "$(dirname "$0")/sign-in.py" "$page" "$microsoft" Bob)"
+fi
 id="$(curl --fail --silent -H "$ann" -H "Origin: $page" -X POST "$api/projects/example" | field id)"
 for _ in $(seq 60); do
   status="$(curl --fail --silent -H "$ann" "$api/projects/$id" | field status)"
@@ -25,10 +30,12 @@ for kind in xlsx docx json; do
   curl --fail --silent -H "$ann" -o "/tmp/doc-parse-example.$kind" "$api/projects/$id/variants/beta/export/$kind"
   test -s "/tmp/doc-parse-example.$kind"
 done
-code="$(curl -s -o /dev/null -w '%{http_code}' -H "$bob" "$api/projects/$id")"
-test "$code" = 404
-curl --fail --silent -o /dev/null -H "$ann" -H "Origin: $page" -H 'Content-Type: application/json' -X PUT -d '{"shared": true}' "$api/projects/$id/shared"
-curl --fail --silent -o /dev/null -H "$bob" "$api/projects/$id"
+if test "$microsoft"; then
+  code="$(curl -s -o /dev/null -w '%{http_code}' -H "$bob" "$api/projects/$id")"
+  test "$code" = 404
+  curl --fail --silent -o /dev/null -H "$ann" -H "Origin: $page" -H 'Content-Type: application/json' -X PUT -d '{"shared": true}' "$api/projects/$id/shared"
+  curl --fail --silent -o /dev/null -H "$bob" "$api/projects/$id"
+fi
 said='[{"kind": "Overview.Events", "subject": "TEST", "print": "0123456789abcdef", "state": "ok"}]'
 curl --fail --silent -H "$ann" -o /dev/null -H "Origin: $page" -H 'Content-Type: application/json' -X PUT -d "$said" \
   "$api/projects/$id/compare/reviews?a=alpha&b=beta"
