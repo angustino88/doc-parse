@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { call, type Project } from './api'
-import { type ArxmlKind, arxmlPath, foldersOf, type Overview } from './arxml'
+import { type ArxmlKind, arxmlPath, foldersOf, type Overview, shownNumber } from './arxml'
 import { ArxmlChanges } from './ArxmlChanges'
+import { ArxmlFaults } from './ArxmlFaults'
 import { ArxmlNetwork } from './ArxmlNetwork'
 import { useWriter } from './ArxmlSave'
 import { ArxmlTable } from './ArxmlTable'
@@ -42,6 +43,7 @@ export function ArxmlPage({ route, project }: { route: Route; project: Project }
         {route.view === 'table' ? (kind ? <ArxmlTable key={kind.kind} hub={hub} route={route} kind={kind} /> : <p className="empty">There are no such containers in these files.</p>)
           : route.view === 'changes' ? <ArxmlChanges hub={hub} />
           : route.view === 'network' ? <ArxmlNetwork hub={hub} />
+          : route.view === 'faults' ? <ArxmlFaults hub={hub} />
           : <Home hub={hub} />}
       </main>
     </div>
@@ -78,8 +80,9 @@ function Side({ hub, route }: { hub: Hub; route: Route }) {
         </div>
       )}
       <div className="scroll">
-        {page('overview', 'Overview')}
+        {page('overview', 'Overview', data.twice.length > 0 && <span className="badge" title="Numbers that are there twice">{plural(data.twice.length, 'number')} twice</span>)}
         {page('changes', 'Changed here', waiting > 0 && <span className="badge">{plural(waiting, 'file')}</span>)}
+        {hub.edit && page('faults', 'Fault list for Dem and FiM')}
         {hub.edit && page('network', 'From a DBC file')}
         <h3>Containers</h3>
         {data.kinds.length > 12 && <input type="search" className="kind-filter" aria-label="Find a kind of container" placeholder="Find a kind of container" value={text} onChange={(e) => setText(e.target.value)} />}
@@ -131,12 +134,26 @@ function Home({ hub }: { hub: Hub }) {
         <>
           <p className="muted">Change the configuration here, and generate the code from it with your own build tool. Each change leaves all other lines of a file as they are.</p>
           <ol className="way-round">
-            <li><strong>Change</strong><span>Open a kind of container on the left and click a value. Or change many at once in Excel{edit ? <>, or <a href={link('network')}>load a DBC file</a></> : ''}.</span></li>
+            <li><strong>Change</strong><span>Open a kind of container on the left and click a value. Or change many at once in Excel{edit ? <>, with a <a href={link('faults')}>fault list</a>, or from a <a href={link('network')}>DBC file</a></> : ''}.</span></li>
             <li><strong>Save to your PC</strong><span><a href={link('changes')}>Look at what changed</a>, and write it into your folder.</span></li>
             <li><strong>Generate</strong><span>Start your build tool as always.</span></li>
             <li><strong>Refresh</strong><span>Click it at the top. <strong>What changed</strong> next to it shows what your change did to the code.</span></li>
           </ol>
         </>
+      )}
+      {data.twice.length > 0 && (
+        <><h2>Numbers that are there twice</h2>
+          <p className="muted">Each of them should be there only once. Your build tool may refuse them, or give them other numbers by itself.</p>
+          <table className="plain">
+            <thead><tr><th>Number</th><th>Containers</th><th>Next free one</th></tr></thead>
+            <tbody>{data.twice.slice(0, 200).map((t, i) => (
+              <tr key={i}>
+                <td>{t.column} <strong>{shownNumber(t)}</strong></td>
+                <td>{t.containers.map((c, j) => <span key={j}>{j > 0 && ', '}<a href={link('table', { kind: t.kind, at: c.path, file: c.file })}>{c.name}</a></span>)}</td>
+                <td>{t.free ?? <span className="muted">It has to be the right one</span>}</td>
+              </tr>
+            ))}</tbody>
+          </table></>
       )}
       {broken.length > 0 && (
         <><h2>Files that cannot be changed here</h2>

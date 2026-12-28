@@ -951,6 +951,11 @@ def _diagnostic_files() -> dict[str, str]:
             *(box("DemDTCAttributes", f"Attributes_{n}", [
                 ("DemDTCPriority", f"i {p}"), ("DemAgingAllowed", "b true"), ("DemAgingCycleCounterThreshold", "i 40"),
                 ("DemMemoryDestinationRef", f"r {dem}/DemGeneral/{memory}")]) for n, p in (("High", 1), ("Low", 10))),
+            *(box(f"{debounce}Class", f"Debounce_{n}", [
+                ("DemDebounceBehavior", "e DEM_DEBOUNCE_FREEZE"),
+                ("DemDebounceCounterFailedThreshold", "i 127"), ("DemDebounceCounterPassedThreshold", "i -128"),
+                ("DemDebounceCounterIncrementStepSize", f"i {step}"), ("DemDebounceCounterDecrementStepSize", "i 5")])
+                for n, step in (("Fast", 64), ("Slow", 8))),
             *(box("DemDTC", d, [
                 ("DemDtcValue", f"i {0xC10000 + i * 0x100}"), ("DemDTCSeverity", "e DEM_SEVERITY_CHECK_AT_NEXT_HALT"),
                 ("DemDTCAttributesRef", f"r {dem}/DemConfigSet/Attributes_{'Low' if i else 'High'}")])
@@ -961,13 +966,12 @@ def _diagnostic_files() -> dict[str, str]:
                 ("DemEnableConditionGroupRef", f"r {dem}/DemGeneral/Group_Driving"),
                 ("DemOperationCycleRef", f"r {dem}/DemGeneral/IgnitionCycle")], [
                 box("DemDebounceAlgorithmClass", "DemDebounceAlgorithmClass", [], [box(debounce, debounce, [
-                    ("DemDebounceCounterFailedThreshold", "i 127"), ("DemDebounceCounterPassedThreshold", "i -128"),
-                    ("DemDebounceCounterIncrementStepSize", f"i {10 + i}"), ("DemDebounceCounterDecrementStepSize", "i 5")])]),
+                    (f"{debounce}ClassRef", f"r {dem}/DemConfigSet/Debounce_{'Slow' if i % 3 else 'Fast'}")])]),
             ]) for i, e in enumerate(events)),
         ]),
     ]  # fmt: skip
     fim_boxes = [box("FiMConfigSet", "FiMConfigSet", [], [
-        *(box("FiMFID", f, [("FiMFId", f"i {i}")]) for i, f in enumerate(functions)),
+        *(box("FiMFID", f, [("FiMFunctionId", f"i {i}")]) for i, f in enumerate(functions)),
         *(box("FiMInhibitionConfiguration", f"Inhibit_{i + 1}", [
             ("FiMInhInhibitionMask", "e FIM_LAST_FAILED"), ("FiMInhFunctionIdRef", f"r {fim}/{functions[i % 4]}"),
             ("FiMInhEventRef", f"r {dem}/DemConfigSet/{e}")]) for i, e in enumerate(events[:6])),

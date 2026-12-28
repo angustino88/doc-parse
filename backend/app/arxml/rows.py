@@ -168,9 +168,10 @@ def differences(draft: Draft) -> list[dict]:
     return found
 
 
-def preview(edit) -> tuple[dict[str, bytes], list[dict]]:
-    """What an edit would do."""
-    new, found = edit.result(), []
+def preview(edit) -> tuple[dict[str, bytes], list[dict], dict[str, Document]]:
+    """What an edit would do: the new files, the differences, and all files after it."""
+    new, found, after = edit.result(), [], dict(edit.documents)
     for file, data in new.items():
-        found += difference(file, edit.documents[file], Document(data))
-    return new, found
+        after[file] = Document(data)
+        found += difference(file, edit.documents[file], after[file])
+    return new, found, after

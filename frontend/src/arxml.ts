@@ -7,7 +7,9 @@ export type FileState = 'same' | 'changed' | 'new' | 'conflict'
 export interface ArxmlFile { path: string; state: FileState; sum: string; problem: string; configuration: boolean; expected: string[]; saved: boolean }
 export interface ArxmlKind { kind: string; module: string; name: string; parent: string; count: number; values: boolean }
 export interface Step { id: string; text: string; by: string; at: string }
-export interface Overview { files: ArxmlFile[]; steps: Step[]; print: string; kinds: ArxmlKind[]; old: boolean }
+/** A number that several containers have. `free`: the next one that nothing has, if any number will do */
+export interface Twice { column: string; number: number; kind: string; free: number | null; containers: { name: string; path: string; file: string }[] }
+export interface Overview { files: ArxmlFile[]; steps: Step[]; print: string; kinds: ArxmlKind[]; old: boolean; twice: Twice[] }
 /** `fixed`: columns with parts of their own, which can only be read */
 export interface ArxmlRow {
   file: string; print: string; number: number; name: string; path: string; kind: string; values: Record<string, string[]>
@@ -30,6 +32,11 @@ export interface NetworkPlan extends Plan {
   options: { nodes: { name: string; rx: number; tx: number }[]; controllers: string[]; models: { rx: string[]; tx: string[] }; order: string; messages: number }
 }
 
+export interface FaultPlan extends Plan {
+  errors: string[]
+  rows: { name: string; state: 'new' | 'changed' | 'same' | 'gone'; why: string }[]
+}
+
 export const arxmlPath = (project: string) => `/projects/${encodeURIComponent(project)}/arxml`
 export const arxmlAddress = (project: string, what: string, query: Record<string, string | boolean | undefined> = {}) => `/api/v1${arxmlPath(project)}/${what}${search(query)}`
 
@@ -38,7 +45,7 @@ export const changeArxml = (project: string, action: Action, rows: ArxmlRow[], s
   call<Plan>(arxmlPath(project), 'POST', { action, scope, targets: rows.map(({ file, print, number }) => ({ file, print, number })), ...more })
 
 /** Sends a file, and gets an answer with it. */
-export async function give<T>(project: string, what: 'sheet' | 'network', file: File, values: Record<string, string | boolean>): Promise<T> {
+export async function give<T>(project: string, what: 'sheet' | 'network' | 'faults', file: File, values: Record<string, string | boolean>): Promise<T> {
   const form = new FormData()
   form.append('file', file)
   for (const [name, value] of Object.entries(values)) form.append(name, String(value))
@@ -53,6 +60,9 @@ export async function give<T>(project: string, what: 'sheet' | 'network', file: 
   if (!answer.ok) throw reasonOf(answer.status, data)
   return data as T
 }
+
+/** The code of a DTC or a DID is always read in hex, and an ID is not. */
+export const shownNumber = ({ number, free }: Twice) => (free === null ? `0x${number.toString(16).toUpperCase()}` : String(number))
 
 /** One value in each line. A value has no line break, or it cannot be changed in the page. */
 export const linesOf = (text: string) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)

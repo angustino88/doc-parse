@@ -31,6 +31,10 @@ _CUT = "(too long for Excel, and not changed by an import)"
 _MOST_ROWS = 200_000
 _MOST_UNPACKED = 500_000_000
 _MOST_ERRORS = 50
+OLDER = (
+    "The ARXML files changed after this file was made. Values that changed since then "
+    "are set back to those of this file, so look at the list."
+)
 
 Rows = Iterable[tuple[int, dict[str, str]]]  # the number of the row, and its texts by column
 
@@ -78,6 +82,40 @@ def write_csv(draft: Draft, scope: str, kind: str, path: Path) -> None:
         out.writerows(_texts(f, c, names) for f, c in rows)
 
 
+def write_table(
+    path: Path, title: str, kind: str, names: list[str], rows: Iterable[dict[str, str]],
+    about: list[tuple[str, str]], choices: dict[str, list[str]],
+) -> None:  # fmt: skip
+    """One table that is no kind of container. In some columns, Excel offers what there is."""
+    with xlsxwriter.Workbook(path, {"strings_to_numbers": False}) as book:
+        head = book.add_format({"bold": True, "bg_color": "#EEF1F4", "bottom": 1})
+        cell = book.add_format({"num_format": "@", "valign": "top", "text_wrap": True})
+        sheet = book.add_worksheet(title)
+        sheet.freeze_panes(1, 1)
+        sheet.ignore_errors({"number_stored_as_text": "A1:XFD1048576"})
+        number, longest = 0, [len(name) + 4 for name in names]
+        for number, row in enumerate(rows, 1):
+            for at, name in enumerate(names):
+                if text := row.get(name, ""):
+                    longest[at] = max(longest[at], *(len(t) + 2 for t in text.split("\n")))
+                    text = text if len(text) <= _LONGEST else _CUT
+                    sheet.write_string(number, at, text, cell)
+        for at, name in enumerate(names):
+            sheet.set_column(at, at, min(50, longest[at]), cell)
+            sheet.write_string(0, at, name, head)
+            offered = choices.get(name, [])
+            if offered and len(",".join(offered)) <= 255:  # more does not fit
+                sheet.data_validation(1, at, number + 1000, at, {
+                    "validate": "list", "source": offered, "error_type": "information",
+                })  # fmt: skip
+        sheet.autofilter(0, 0, max(1, number), len(names) - 1)
+        hidden = book.add_worksheet(_ABOUT)
+        for line, pair in enumerate([*about, (title, kind)]):
+            for at, text in enumerate(pair):
+                hidden.write_string(line, at, text)
+        hidden.hide()
+
+
 def _texts(file: str, container: Container, names: list[str]) -> list[str]:
     values = values_of(container)
     first = [container.name, container.path.rpartition("/")[0], file]
@@ -97,16 +135,21 @@ def _title(name: str, used: set[str]) -> str:
 # Back
 
 
-def read(name: str, data: bytes, kind: str) -> tuple[dict[str, str], list[tuple[str, str, Rows]]]:
-    """What the file says about itself, and its sheets: title, kind and rows."""
+def read(
+    name: str, data: bytes, kind: str, key: str = "Name"
+) -> tuple[dict[str, str], list[tuple[str, str, Rows]]]:
+    """What the file says about itself, and its sheets: title, kind and rows. Each needs the
+    column `key`, if there is one."""
     if name.lower().endswith((".xlsx", ".xlsm")):
-        return _read_excel(data, kind)
+        return _read_excel(data, kind, key)
     if name.lower().endswith((".csv", ".txt")):
-        return {}, [("", kind, _read_csv(data))]
+        return {}, [("", kind, _read_csv(data, key))]
     raise ToolError("Choose an Excel file (.xlsx) or a CSV file.")
 
 
-def _read_excel(data: bytes, kind: str) -> tuple[dict[str, str], list[tuple[str, str, Rows]]]:
+def _read_excel(
+    data: bytes, kind: str, key: str
+) -> tuple[dict[str, str], list[tuple[str, str, Rows]]]:
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             if sum(i.file_size for i in archive.infolist()) > _MOST_UNPACKED:
@@ -125,7 +168,7 @@ def _read_excel(data: bytes, kind: str) -> tuple[dict[str, str], list[tuple[str,
         found = []
         for sheet, of in chosen:
             lines = ([_as_text(v) for v in row] for row in sheet.iter_rows(values_only=True))
-            found.append((sheet.title, of, _named(lines)))
+            found.append((sheet.title, of, _named(lines, key)))
         return about, found
     except ToolError:
         raise
@@ -144,7 +187,7 @@ def _as_text(value: object) -> str:
     return str(value)
 
 
-def _read_csv(data: bytes) -> Rows:
+def _read_csv(data: bytes, key: str) -> Rows:
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -152,16 +195,16 @@ def _read_csv(data: bytes) -> Rows:
     first = text.partition("\n")[0]
     delimiter = max(";,\t", key=first.count)  # Excel uses the one of the country
     try:
-        return _named(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
+        return _named(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter), key)
     except csv.Error as error:
         raise ToolError(f"This CSV file cannot be read: {error}.") from None
 
 
-def _named(lines: Iterable[list[str]]) -> list[tuple[int, dict[str, str]]]:
+def _named(lines: Iterable[list[str]], key: str) -> list[tuple[int, dict[str, str]]]:
     lines = iter(lines)
     names = [name.strip() for name in next(lines, [])]
-    if "Name" not in names:
-        raise ToolError("The first row needs the names of the columns, one of them “Name”.")
+    if key and key not in names:
+        raise ToolError(f"The first row needs the names of the columns, one of them “{key}”.")
     twice = {name for name in names if name and names.count(name) > 1}
     if twice:
         raise ToolError(f"The column “{min(twice)}” is there twice.")
@@ -181,10 +224,7 @@ def take(
     """Puts the rows into an edit. Returns what is wrong, and then nothing must be written."""
     errors: list[str] = []
     if about.get("print", edit.draft.print) != edit.draft.print:
-        edit.notes.append(
-            "The ARXML files changed after this file was made. Values that changed since then "
-            "are set back to those of this file, so look at the list."
-        )
+        edit.notes.append(OLDER)
     # What is outside comes first, because a new container can have others that are new too
     for title, kind, rows in sorted(sheets, key=lambda s: s[1].count("/")):
         place = f"{title}, row" if title else "Row"

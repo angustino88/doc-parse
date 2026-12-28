@@ -144,7 +144,8 @@ def test_a_new_event_with_all_that_belongs_to_it(hub):
     add(book["DemEventParameter"], Name="Fresh_Event", DemEventId=9, DemDTCRef=f"{own}/DTC_Fresh")
     add(book["DemDTC"], Name="DTC_Fresh", DemDtcValue=0xC1FF00)
     inner = f"{own}/Fresh_Event/DemDebounceAlgorithmClass"
-    add(book["DemDebounceCounterBased"], Parent=inner, DemDebounceCounterFailedThreshold=100)
+    fast = f"{own}/Debounce_Fast"
+    add(book["DemDebounceCounterBased"], Parent=inner, DemDebounceCounterBasedClassRef=fast)
     book.move_sheet("DemDebounceCounterBased", -20)  # the order of the sheets does not matter
     plan = hub.give("sheet", "a.xlsx", saved(book), apply="true")
     assert plan["errors"] == plan["notes"] == []
@@ -152,7 +153,7 @@ def test_a_new_event_with_all_that_belongs_to_it(hub):
         ("Fresh_Event", 2), ("DTC_Fresh", 0),
     }  # fmt: skip
     found = next(r for r in hub.rows(DEBOUNCE) if r["path"].startswith(inner))
-    assert found["values"]["DemDebounceCounterFailedThreshold"] == ["100"]
+    assert found["values"]["DemDebounceCounterBasedClassRef"] == [fast]
     # It looks as if the editor had written it, so taking out the rest leaves the file as it was
     gone, _new = lines(sample_files()[found["file"]], hub.file(found["file"]))
     assert gone == []

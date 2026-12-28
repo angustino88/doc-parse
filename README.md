@@ -152,8 +152,8 @@ under **Notes**.
 Click **ARXML** at the top of a project. It has every container of every module, such as all `ComSignal`, as a table.
 A folder with only ARXML files works too, before there is any code.
 
-This is the same for all modules, such as Com, CanIf, PduR, Dem, FiM, NvM and Dcm. Only the way from a DBC file is for the
-CAN messages alone. Events, DTCs, DIDs and NVRAM blocks come from Excel or CSV.
+This is the same for all modules, such as Com, CanIf, PduR, Dem, FiM, NvM and Dcm. Two ways are for some of them only: the
+**fault list** for Dem and FiM, and the DBC file for the CAN messages.
 
 1. **Change** a value with a click, or many at once.
 2. **Save to my PC** writes the changed files into your folder. **Changed here** shows before what is different.
@@ -188,6 +188,28 @@ too, with only the columns that you want to change. Before anything changes, the
 - A container that is not in the file stays, unless you tick **Delete the containers that are not in the file**.
 - Several values, such as the signals of an I-PDU, are in one cell, one in each line.
 
+**Fault list for Dem and FiM.** One table with a row for each event makes all that belongs to it: the event with its
+debouncing, the DTC, the functions, and the inhibitions between them. Download the list of what is there and change it, or
+load one of your own as Excel or CSV. The first row has the names of the columns:
+
+| Column | |
+|---|---|
+| `Event` | Its name. Only this one is needed |
+| `DTC`, `DTC code` | The code as `0xC10011`, `C10011` or `U0100-11`. With only the code, the DTC with this code is taken. If there is none, the event's own DTC gets the code if no other event has it, or else a new DTC is made. If both are empty, the event has no DTC |
+| `Functions` | The FIDs that it blocks, one in each line or with commas. With a mask, `Fid_Name: FIM_TESTED`. If it is empty, the event blocks nothing |
+| `Like` | Another event that a new one is made like. Else it is the one that fits best |
+| All others | Parameters by their names, such as `DemOperationCycleRef` or `DemDTCSeverity`. An empty cell leaves the value as it is |
+
+- What is new is a copy of one that is there, with the next free ID. So at least one event, one DTC and one inhibition have
+  to be there, and it works with the names of AUTOSAR 4.0 (`DemDTCClass`) and of 4.2 and later (`DemDTC`).
+- Several events can have the same DTC. Then their rows have to say the same about it.
+- An event that is not in the list stays, and also a DTC that no event has any more. Only inhibitions are deleted.
+- A function with an unknown name is a new one, and the page lists them, because it can also be a typing mistake.
+
+**Numbers that are there twice**, such as the ID of a copied event, a DTC code or a DID, are listed under **Overview**, and the
+page says so right after a change. Not reported are two variants, DTCs in two fault memories, and IDs that the build tool gives
+itself (`IS-AUTO-VALUE`).
+
 **From a DBC file** brings the messages and signals of a DBC or KCD file into Com, PduR, CanIf and EcuC, for the ECU that
 you choose in it.
 
@@ -202,7 +224,7 @@ you choose in it.
 
 **What it does not know:** the definitions of the parameters (ECUC ParamDef) are not read. The type and the possible values come
 from the files, so a value outside its range is only found by your build tool, and a parameter that no container has yet
-cannot be added here. IDs that have to be without gaps, or there only once, are up to you after a copy.
+cannot be added here. IDs that have to be without gaps are up to you, for example after an event was deleted.
 
 ## What comes out
 

@@ -4,6 +4,7 @@ import io
 import re
 import tempfile
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from app.access import CurrentUser, may_edit
-from app.arxml import network, rows, sheet
+from app.arxml import faults, ids, network, rows, sheet
 from app.arxml.document import MODULE, Container, Document
 from app.arxml.draft import Draft, changing, check_size
 from app.arxml.edits import Edit
@@ -73,9 +74,11 @@ def overview(project_id: str, scope: str = "") -> dict:
             "saved": bool(entry) and entry["now"] in entry["saved"][-1:],
         })  # fmt: skip
     steps = [{k: s[k] for k in ("id", "text", "by", "at")} for s in draft.steps]
+    documents = draft.documents(scope)
     return {
         "files": files, "steps": steps[::-1], "print": draft.print,
-        "kinds": rows.kinds(draft.documents(scope).values()), "old": "of" in draft.project,
+        "kinds": rows.kinds(documents.values()), "old": "of" in draft.project,
+        "twice": ids.twice(documents),
     }  # fmt: skip
 
 
@@ -190,12 +193,14 @@ def _names(targets: list[tuple[str, Container]]) -> str:
 
 def _finish(draft: Draft, edit: Edit, text: str, by: str, dry: bool, more: dict | None = None):
     """Says what changes, and writes it if it is not only a question."""
-    new, changes = rows.preview(edit)
+    new, changes, after = rows.preview(edit)
+    twice = ids.say(ids.twice(after), ids.twice(edit.documents)) if new else []
     if not dry and new:
         draft.write(new, text[:300], by)
     return {
         "changes": changes[:MOST_SHOWN], "total": len(changes), "files": sorted(new),
-        "notes": list(dict.fromkeys(edit.notes))[:200], "print": draft.print, "done": not dry,
+        "notes": list(dict.fromkeys([*twice, *edit.notes]))[:200], "print": draft.print,
+        "done": not dry,
     } | (more or {})  # fmt: skip
 
 
@@ -277,20 +282,23 @@ def get_sheet(
         ]  # fmt: skip
     if not chosen:
         raise ToolError("There are no such containers in these files.", 404)
+    name = kind.partition("/")[0] if module else kind.rpartition("/")[2]
+    if format == "xlsx":
+        return _table(draft, f"{name}.xlsx", lambda p: sheet.write_excel(draft, scope, chosen, p))
+    return _table(draft, f"{name}.csv", lambda p: sheet.write_csv(draft, scope, chosen[0], p))
+
+
+def _table(draft: Draft, name: str, write: Callable[[Path], None]) -> FileResponse:
     with tempfile.NamedTemporaryFile(prefix="docparse-", delete=False) as out:
         path = Path(out.name)
     try:
-        if format == "xlsx":
-            sheet.write_excel(draft, scope, chosen, path)
-        else:
-            sheet.write_csv(draft, scope, chosen[0], path)
+        write(path)
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    name = kind.partition("/")[0] if module else kind.rpartition("/")[2]
     return FileResponse(
         path, media_type="application/octet-stream", background=BackgroundTask(path.unlink),
-        filename=f"{_safe(draft.project['name'] + '_' + name)}.{format}",
+        filename=_safe(f"{draft.project['name']}_{name}"),
     )  # fmt: skip
 
 
@@ -345,3 +353,35 @@ def take_network(
         name = f"From {(file.filename or 'a file')[-80:]}, {node}"
         dry = bool(found.errors) or not apply or not node
         return _finish(draft, edit, name, user.name, dry, more)
+
+
+# Dem and FiM
+
+
+@router.get("/faults")
+def get_faults(project_id: str, scope: str = "") -> dict:
+    """How many events, DTCs and functions there are."""
+    return faults.Faults(Edit(Draft(project_id), scope)).about()
+
+
+@router.get("/faults/sheet")
+def get_fault_list(project_id: str, scope: str = "") -> FileResponse:
+    draft = Draft(project_id)
+    return _table(draft, "faults.xlsx", lambda path: faults.write(draft, scope, path))
+
+
+@router.post("/faults", dependencies=[may_edit])
+def take_faults(
+    project_id: str, file: UploadFile, user: CurrentUser, scope: FormText = "",
+    apply: Annotated[bool, Form()] = False, print: FormText = "",
+) -> dict:  # fmt: skip
+    data = file.file.read()
+    check_size(data)
+    about, sheets = sheet.read(file.filename or "", data, faults.KIND, "")
+    with changing(project_id) as draft:
+        _same(draft, print)
+        edit = Edit(draft, about.get("scope", scope))
+        found = faults.take(edit, about, sheets)
+        name = f"From {(file.filename or 'a file')[-80:]}"
+        more = {"errors": found.errors, "rows": found.rows}
+        return _finish(draft, edit, name, user.name, bool(found.errors) or not apply, more)

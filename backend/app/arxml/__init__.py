@@ -7,6 +7,8 @@
     rows.py       the containers as tables, and what is different between two files
     sheet.py      the tables as Excel or CSV, and back
     network.py    the messages and signals of a DBC or KCD file, for Com, PduR, CanIf and EcuC
+    faults.py     a list of events with their DTCs and functions, for Dem and FiM
+    ids.py        numbers that may be there only once
     api.py        the addresses for the page
 
 The definitions of the parameters are not read. What a container can have is learned from the
