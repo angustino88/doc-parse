@@ -9,6 +9,7 @@ ends, and headers that are missing.
 import io
 import zipfile
 from dataclasses import dataclass
+from uuid import NAMESPACE_URL, uuid5
 
 _HEAD = "\n/*\n * This is an invented file.\n{extra} */\n"
 
@@ -757,6 +758,209 @@ _RULE = """<ECUC-CONTAINER-VALUE><SHORT-NAME>{name}</SHORT-NAME>
 <ECUC-REFERENCE-VALUE><DEFINITION-REF>/AUTOSAR/EcucDefs/BswM/BswMRule/BswMRuleTrueActionList</DEFINITION-REF><VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Demo/BswM/BswMConfig/List_{name}</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES></ECUC-CONTAINER-VALUE>"""
 
 
+def _parameter(module: str, name: str, value: str) -> str:
+    """One value of a container. The first letter says which kind it is, as in "i 8"."""
+    kind, _, text = value.partition(" ")
+    if kind == "r":
+        return (
+            f'<ECUC-REFERENCE-VALUE>\n  <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">{module}/{name}</DEFINITION-REF>\n'
+            f'  <VALUE-REF DEST="ECUC-CONTAINER-VALUE">{text}</VALUE-REF>\n</ECUC-REFERENCE-VALUE>'
+        )
+    tag, of = {
+        "i": ("NUMERICAL", "INTEGER"), "f": ("NUMERICAL", "FLOAT"), "b": ("NUMERICAL", "BOOLEAN"),
+        "e": ("TEXTUAL", "ENUMERATION"), "s": ("TEXTUAL", "STRING"),
+    }[kind]  # fmt: skip
+    return (
+        f'<ECUC-{tag}-PARAM-VALUE>\n  <DEFINITION-REF DEST="ECUC-{of}-PARAM-DEF">{module}/{name}</DEFINITION-REF>\n'
+        f"  <VALUE>{text}</VALUE>\n</ECUC-{tag}-PARAM-VALUE>"
+    )
+
+
+def _shifted(text: str, by: int) -> str:
+    return "\n".join(" " * by + line for line in text.split("\n"))
+
+
+def _box(
+    above: str, kind: str, name: str, values: list[tuple[str, str]], inner: tuple | list = ()
+) -> str:
+    """A container. Those inside are functions, which get the path of its definition."""
+    own = f"{above}/{kind}"
+    texts = [_parameter(own, *v) for v in values]
+    blocks = [
+        ("PARAMETER-VALUES", [t for t, v in zip(texts, values) if v[1][0] != "r"]),
+        ("REFERENCE-VALUES", [t for t, v in zip(texts, values) if v[1][0] == "r"]),
+        ("SUB-CONTAINERS", [make(own) for make in inner]),
+    ]
+    body = "".join(
+        f"  <{tag}>\n{_shifted(chr(10).join(parts), 4)}\n  </{tag}>\n"
+        for tag, parts in blocks
+        if parts
+    )
+    return (
+        f'<ECUC-CONTAINER-VALUE UUID="{uuid5(NAMESPACE_URL, own + name + body)}">\n  <SHORT-NAME>{name}</SHORT-NAME>\n'
+        f'  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">{own}</DEFINITION-REF>\n{body}</ECUC-CONTAINER-VALUE>'
+    )
+
+
+def _values_file(module: str, boxes: list) -> str:
+    own = f"/AUTOSAR/EcucDefs/{module}"
+    inner = _shifted("\n".join(make(own) for make in boxes), 12)
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<!-- This is an invented file. -->
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0">
+  <AR-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>Demo</SHORT-NAME>
+      <ELEMENTS>
+        <ECUC-MODULE-CONFIGURATION-VALUES>
+          <SHORT-NAME>{module}</SHORT-NAME>
+          <DEFINITION-REF DEST="ECUC-MODULE-DEF">{own}</DEFINITION-REF>
+          <CONTAINERS>
+{inner}
+          </CONTAINERS>
+        </ECUC-MODULE-CONFIGURATION-VALUES>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>
+"""
+
+
+# name, direction, CAN ID, length, period in seconds, and signals: name, first bit, size, order, type
+_BUS = [
+    ("BrakePressure", "rx", 0x120, 8, "", [
+        ("BrakePressure", 0, 16, "LITTLE_ENDIAN", "UINT16"), ("BrakeActive", 16, 1, "LITTLE_ENDIAN", "BOOLEAN"),
+        ("YawRate", 31, 12, "BIG_ENDIAN", "SINT16")]),
+    ("WheelSpeed", "rx", 0x121, 8, "", [
+        ("WheelSpeedLeft", 0, 16, "LITTLE_ENDIAN", "UINT16"), ("WheelSpeedRight", 16, 16, "LITTLE_ENDIAN", "UINT16")]),
+    ("EngineSpeed", "tx", 0x200, 8, "0.01", [
+        ("EngineSpeed", 0, 16, "LITTLE_ENDIAN", "UINT16"), ("EngineTemp", 16, 8, "LITTLE_ENDIAN", "UINT8")]),
+    ("BatteryState", "tx", 0x201, 4, "0.1", [("BatteryVoltage", 0, 12, "LITTLE_ENDIAN", "UINT16")]),
+]  # fmt: skip
+
+
+def _bus_files() -> dict[str, str]:
+    """Four messages, each through EcuC, CanIf, PduR and Com."""
+
+    def box(*args, **more):
+        return lambda above: _box(above, *args, **more)
+
+    pdus, canif, routes, ipdus, signals = [], [], [], [], []
+    ecuc, com = "/Demo/EcuC/EcucPduCollection", "/Demo/Com/ComConfig"
+    for number, (name, way, id, length, period, parts) in enumerate(_BUS):
+        way_up = way == "rx"
+        low, high = f"{name}_CAN1_CanIf2PduR", f"{name}_CAN1_PduR2Com"
+        pdus += [box("Pdu", n, [("PduLength", f"i {length}")]) for n in (low, high)]
+        word, short = ("Rx", "RX") if way_up else ("Tx", "TX")
+        hardware = (
+            ("CanIfRxPduHrhIdRef", "r /Demo/CanIf/CanIfInitCfg/HohCfg/Hrh_CAN1")
+            if way_up
+            else ("CanIfTxPduBufferRef", "r /Demo/CanIf/CanIfInitCfg/Buffer_CAN1")
+        )
+        canif.append(box(f"CanIf{word}PduCfg", f"{name}_CAN1_{short}", [
+            (f"CanIf{word}PduCanId", f"i {id}"), (f"CanIf{word}PduCanIdType", "e STANDARD_CAN"),
+            *([("CanIfRxPduDataLength", f"i {length}")] if way_up else []),
+            (f"CanIf{word}PduRef", f"r {ecuc}/{low}"), hardware,
+        ]))  # fmt: skip
+        source, target = (low, high) if way_up else (high, low)
+        routes.append(box("PduRRoutingPath", f"{name}_CAN1", [], [
+            box("PduRSrcPdu", "Source", [("PduRSourcePduHandleId", f"i {number}"), ("PduRSrcPduRef", f"r {ecuc}/{source}")]),
+            box("PduRDestPdu", "Target", [("PduRDestPduHandleId", f"i {number}"), ("PduRDestPduRef", f"r {ecuc}/{target}")]),
+        ]))  # fmt: skip
+        mode = [
+            box(
+                "ComTxIPdu",
+                "ComTxIPdu",
+                [("ComTxIPduUnusedAreasDefault", "i 0")],
+                [
+                    box(
+                        "ComTxModeTrue",
+                        "ComTxModeTrue",
+                        [],
+                        [
+                            box(
+                                "ComTxMode",
+                                "ComTxMode",
+                                [
+                                    ("ComTxModeMode", "e PERIODIC"),
+                                    ("ComTxModeTimePeriod", f"f {period}"),
+                                ],
+                            )
+                        ],
+                    )
+                ],
+            )
+        ]
+        ipdus.append(box("ComIPdu", f"{name}_CAN1_IPdu", [
+            ("ComIPduDirection", "e RECEIVE" if way_up else "e SEND"), ("ComIPduHandleId", f"i {number}"),
+            ("ComPduIdRef", f"r {ecuc}/{high}"), *(("ComIPduSignalRef", f"r {com}/{p[0]}_CAN1") for p in parts),
+        ], [] if way_up else mode))  # fmt: skip
+        for part, first, size, order, kind in parts:
+            signals.append(box("ComSignal", f"{part}_CAN1", [
+                ("ComBitPosition", f"i {first}"), ("ComBitSize", f"i {size}"), ("ComHandleId", f"i {len(signals)}"),
+                ("ComSignalEndianness", f"e {order}"), ("ComSignalInitValue", "s 0"), ("ComSignalType", f"e {kind}"),
+            ]))  # fmt: skip
+    hardware = [
+        box("CanIfHohCfg", "HohCfg", [], [
+            box("CanIfHrhCfg", "Hrh_CAN1", [("CanIfHrhSoftwareFilter", "b true"), ("CanIfHrhCanCtrlIdRef", "r /Demo/CanIf/CanIfCtrlDrvCfg/CAN1")]),
+            box("CanIfHthCfg", "Hth_CAN1", [("CanIfHthCanCtrlIdRef", "r /Demo/CanIf/CanIfCtrlDrvCfg/CAN1")])]),
+        box("CanIfBufferCfg", "Buffer_CAN1", [("CanIfBufferSize", "i 4"), ("CanIfBufferHthRef", "r /Demo/CanIf/CanIfInitCfg/HohCfg/Hth_CAN1")]),
+    ]  # fmt: skip
+    return {
+        "EcuC": _values_file("EcuC", [box("EcucPduCollection", "EcucPduCollection", [("PduLengthTypeEnum", "e UINT16")], pdus)]),
+        "CanIf": _values_file("CanIf", [
+            box("CanIfInitCfg", "CanIfInitCfg", [], [*hardware, *canif]),
+            box("CanIfCtrlDrvCfg", "CanIfCtrlDrvCfg", [], [box("CanIfCtrlCfg", "CAN1", [("CanIfCtrlId", "i 0"), ("CanIfCtrlWakeupSupport", "b false")])])]),
+        "PduR": _values_file("PduR", [box("PduRRoutingTables", "PduRRoutingTables", [], [box("PduRRoutingTable", "PduRRoutingTable", [], routes)])]),
+        "Com": _values_file("Com", [box("ComConfig", "ComConfig", [("ComConfigurationId", "i 1")], [*ipdus, *signals])]),
+    }  # fmt: skip
+
+
+def sample_dbc() -> str:
+    """A newer matrix for these messages: one signal is at another place, one is new, one message
+    is longer and faster, and two messages are new."""
+    return """VERSION "2"
+
+NS_ :
+
+BS_:
+
+BU_: DemoEcu Gateway Cluster
+
+BO_ 288 BrakePressure: 8 Gateway
+ SG_ BrakePressure : 0|16@1+ (0.1,0) [0|6553.5] "bar" DemoEcu
+ SG_ BrakeActive : 20|1@1+ (1,0) [0|1] "" DemoEcu
+ SG_ YawRate : 31|12@0- (0.1,0) [-204.8|204.7] "deg/s" DemoEcu
+ SG_ BrakeTemp : 48|10@1+ (1,0) [0|1023] "degC" DemoEcu
+
+BO_ 289 WheelSpeed: 8 Gateway
+ SG_ WheelSpeedLeft : 0|16@1+ (0.01,0) [0|655.35] "km/h" DemoEcu
+ SG_ WheelSpeedRight : 16|16@1+ (0.01,0) [0|655.35] "km/h" DemoEcu
+
+BO_ 290 SteeringAngle: 6 Gateway
+ SG_ SteeringAngle : 7|16@0- (0.1,0) [-780|780] "deg" DemoEcu
+ SG_ SteeringValid : 16|1@1+ (1,0) [0|1] "" DemoEcu
+ SG_ SteeringDebug : 24|8@1+ (1,0) [0|255] "" Cluster
+
+BO_ 512 EngineSpeed: 8 DemoEcu
+ SG_ EngineSpeed : 0|16@1+ (0.25,0) [0|16383] "rpm" Gateway
+ SG_ EngineTemp : 16|8@1+ (1,-40) [-40|215] "degC" Gateway
+
+BO_ 513 BatteryState: 6 DemoEcu
+ SG_ BatteryVoltage : 0|12@1+ (0.01,0) [0|40.95] "V" Gateway
+
+BO_ 2566852096 GearState: 3 DemoEcu
+ SG_ GearState : 0|4@1+ (1,0) [0|15] "" Gateway,Cluster
+ SG_ GearRatio : 8|16@1- (0.001,0) [-32|32] "" Gateway
+
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_ "GenMsgCycleTime" BO_ 512 10;
+BA_ "GenMsgCycleTime" BO_ 513 50;
+BA_ "GenMsgCycleTime" BO_ 2566852096 20;
+"""
+
+
 def sample_files() -> dict[str, bytes]:
     files: dict[str, str] = {}
     for kind in VARIANTS:
@@ -767,6 +971,8 @@ def sample_files() -> dict[str, bytes]:
         _RULE.format(name=n) for n in ("Rule_FullCom", "Rule_Shutdown", "Rule_WakeUp")
     )
     files["DemoEcu/bsw/cfg/BswM/arxml/BswM_Common_EcucValues.arxml"] = _BSWM.replace("RULES", rules)
+    for name, text in _bus_files().items():
+        files[f"DemoEcu/bsw/cfg/{name}/{name}_EcucValues.arxml"] = text
     files["DemoEcu/bsw/inc/Cfg/EcuM_Cfg.h"] = _guarded(
         "EcuM_Cfg.h",
         "#define ECUM_WKSOURCE_POWER 0x1u\n#define ECUM_WKSOURCE_CAN 0x20u\n"

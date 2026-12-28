@@ -83,7 +83,7 @@ def test_changed_source(client, upload):
     assert {n: f["state"] for n, f in entries.items()} == {
         DEM: "changed", "Dem_Cfg_Deb.h": "changed", "Dem_DDL.csv": "gone",
     }  # fmt: skip
-    assert answer["same"] == 36
+    assert answer["same"] == 40
     assert [n for n, f in entries.items() if f["report"]] == ["Dem_DDL.csv"]
     assert entries[DEM]["code"] == {"added": 1, "removed": 1}
     assert entries["Dem_Cfg_Deb.h"]["all"] == {"added": 1, "removed": 0}

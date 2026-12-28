@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ApiError, call, type Project, type Variant } from './api'
+import { ArxmlPage } from './Arxml'
 import { Loading } from './Muncher'
 import { Refresh } from './Refresh'
-import { go, href, type Route } from './route'
+import { ARXML, go, href, type Route } from './route'
 import { NoAccess } from './Sharing'
 import { remember } from './spaces'
 import { from } from './Start'
@@ -42,6 +43,9 @@ export function ProjectPage({ route }: { route: Route }) {
   useEffect(() => {
     if (!route.variant && first) go(href(id, first.id), true)
   }, [route.variant, first, id])
+  // Before the first code is generated, there is only the ARXML to work on
+  const onlyArxml = status === 'ready' && !variants.length
+  useEffect(() => { if (!route.variant && onlyArxml) go(href(id, ARXML), true) }, [route.variant, onlyArxml, id])
 
   if (project.error instanceof ApiError && project.error.status === 404) return <NoAccess what="this project" of={{ project_id: id }} />
   if (project.error) return <main className="center"><ErrorText error={project.error} /><a href={href()}>All projects</a></main>
@@ -50,7 +54,8 @@ export function ProjectPage({ route }: { route: Route }) {
   return (
     <>
       <Head project={project.data} route={route} />
-      {chosen?.status === 'ready'
+      {route.variant === ARXML ? <ArxmlPage key={id} route={route} project={project.data} />
+        : chosen?.status === 'ready'
         ? <VariantPage key={chosen.id} route={route} project={project.data} variant={chosen} />
         : <NotReady project={project.data} variant={chosen} />}
     </>
@@ -65,7 +70,11 @@ function Head({ project, route }: { project: Project; route: Route }) {
     <>
       <span className="name project-name" title={from(project)}>{project.name}</span>
       {project.role === 'view' && <span className="tag">View only</span>}
-      {project.variants.length > 0 && (
+      <nav className="parts-switch" aria-label="Parts of the project">
+        <a href={href(project.id, project.variants.find((v) => v.status === 'ready')?.id)} aria-current={route.variant !== ARXML || undefined}>Code</a>
+        <a href={href(project.id, ARXML)} aria-current={route.variant === ARXML || undefined}>ARXML</a>
+      </nav>
+      {project.variants.length > 0 && route.variant !== ARXML && (
         <select aria-label="Variant" value={route.variant ?? ''}
           onChange={(e) => go(href(project.id, e.target.value, ['compare', 'pair', 'source'].includes(route.view) ? undefined : route.view, { id: route.query.get('id') ?? undefined }))}>
           {!route.variant && <option value="">Choose a variant</option>}

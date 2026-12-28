@@ -34,8 +34,8 @@ export function Start({ at }: { at?: string }) {
   return (
     <main className="start">
       <div className="intro">
-        <h1>Review generated BSW configuration</h1>
-        <p className="muted">Reads the C, header, CSV and ARXML files of a generated AUTOSAR basic software. See what changed between two versions, read the source with the meaning of each line, look up any event, DTC or signal, or download it all as Excel, Word or JSON.</p>
+        <h1>Change and review BSW configuration</h1>
+        <p className="muted">Reads the C, header, CSV and ARXML files of a generated AUTOSAR basic software. See what changed between two versions, read the source with the meaning of each line, look up any event, DTC or signal, or download it all as Excel, Word or JSON. Change the ARXML files here too, by hand, with Excel or from a DBC file, and generate the code from them with your build tool.</p>
       </div>
       <AccessRequests />
       <div className="space-bar">

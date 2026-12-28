@@ -1,10 +1,12 @@
 # Doc Parse
 
-A web tool to review the generated configuration of an AUTOSAR basic software (C files, headers, CSV and
-ARXML), and to make documents from it: Excel, Word and JSON.
+A web tool around the configuration of an AUTOSAR basic software. It changes the ARXML files, by hand, with Excel or
+from a DBC file. Your build tool generates the code from them. Then it shows what the change did to the code (C files,
+headers and CSV), to review it and to make documents from it: Excel, Word and JSON.
 
 | To | Use |
 |---|---|
+| Change the configuration | **ARXML** at the top of a project: all containers as tables, see [Change the ARXML](#change-the-arxml) |
 | Review a change | **Changes**: two uploads or two variants, by object, by line of code, and by setting |
 | Review the source | **Source code**: all files, a search in all of them, and a way from a line to its event, DTC or signal |
 | See what hangs together | **Graph**: an event with its DTC and the functions that it blocks, or a CAN message with its signals, as a drawing |
@@ -145,6 +147,57 @@ Load the headers of the static code too if you have them: they have the names of
 values of many constants. Without them, the names come from the comments, and what is missing is listed
 under **Notes**.
 
+## Change the ARXML
+
+Click **ARXML** at the top of a project. It has every container of every module, such as all `ComSignal`, as a table.
+A folder with only ARXML files works too, before there is any code.
+
+1. **Change** a value with a click, or many at once.
+2. **Save to my PC** writes the changed files into your folder. **Changed here** shows before what is different.
+3. **Generate** the code with your build tool, as always, for example with ISOLAR or the BCT. The tool does not start it.
+4. **Refresh** loads the new code. **What changed** next to it shows what your change did.
+
+| To | Use |
+|---|---|
+| Change a value | Click it. The values that the others of its kind have are there to choose, and for a reference the containers that it can go to |
+| Change many | Tick the rows, **Set a value**. Or **Excel and CSV**: download the table, change it, and load it again |
+| Rename | Click the name, **Rename**. All references to it in the files change too |
+| Copy, delete, make a new one | Click the name, or **New** above the table. Deleting can also delete the references to it |
+| Take something back | **Changed here**, **Take back**, for the last 30 steps. **Discard all** goes back to the files of the PC |
+
+- **Only what you change is different in a file.** Comments, order and spaces of all the rest stay as they are, so the
+  difference in git is small.
+- **Several variants** can have containers with the same path. Choose a folder at the top left, and names and references
+  are only looked up in it.
+- **Chrome and Edge** can write into the folder, on `localhost` or with HTTPS. In other browsers, **Save to my PC** gives a
+  ZIP file with the same folders.
+- **If a file was also changed on the PC**, nothing is overwritten. Refresh, and choose which of the two counts.
+- Everybody with **Can edit** changes the same files. What is not on a PC yet is there for all of them.
+
+**Excel and CSV.** The first row has the names of the columns, and one of them is `Name`. So a list of your own works
+too, with only the columns that you want to change. Before anything changes, the page shows what will.
+
+- An empty cell deletes the value. A column that is not there changes nothing.
+- A new name makes a new container, not another name for the old one.
+- A container that is not in the file stays, unless you tick **Delete the containers that are not in the file**.
+- Several values, such as the signals of an I-PDU, are in one cell, one in each line.
+
+**From a DBC file** brings the messages and signals of a DBC or KCD file into Com, PduR, CanIf and EcuC, for the ECU that
+you choose in it.
+
+- A message is found by its CAN ID and direction. Its length, its cycle, and the place, size and type of its signals change to
+  those of the file.
+- A new message is a copy of one that is there, with other values, because the DBC file does not say, for example, which
+  hardware object it uses. So there has to be at least one complete message in the same direction.
+- Nothing is deleted. Messages that are not in the DBC file are listed.
+- Tools do not agree which bit `ComBitPosition` means for a big-endian signal. It is learned from the signals that are
+  there, and if there are none, the page asks.
+- Multiplexed messages are left out. LDF, SYM and system descriptions in ARXML cannot be read.
+
+**What it does not know:** the definitions of the parameters (ECUC ParamDef) are not read. The type and the possible values come
+from the files, so a value outside its range is only found by your build tool, and a parameter that no container has yet
+cannot be added here. IDs that have to be without gaps, or there only once, are up to you after a copy.
+
 ## What comes out
 
 | | |
@@ -277,6 +330,7 @@ may write to, such as `--user "$(id -u)" -v "$PWD/out:/out"`.
 - Modules that the tool does not know by name are read as well, but have no checks and no links of their own.
 - An upload has at most 1 GB, with 4 GB of useful files in it, 200 MB for one file, and 100,000 files.
   See `backend/app/config.py`.
+- An ARXML file with more than 50 MB can be looked at, but not changed.
 
 ## Who can see what
 
@@ -290,7 +344,7 @@ the login. Reviews from before there was a login have the name that somebody typ
 The page only listens on this PC at first. For more people, use the login, and put it behind a proxy with HTTPS.
 
 Uploaded code stays in the Docker volume `doc-parse_data` until its project is deleted, also the code of earlier
-versions. A token for GitHub or Bitbucket is used once, kept only in the memory, and never written to the disk or the log.
+versions and the changed ARXML files. A token for GitHub or Bitbucket is used once, kept only in the memory, and never written to the disk or the log.
 Tokens of Microsoft are not stored either. People, workspaces and sessions are in `doc-parse.db` in the same volume, so a
 backup needs both.
 
@@ -333,6 +387,7 @@ Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` 
 | `graph.py` | The neighbours of an object, the way between two, and the links between modules, for the graph |
 | `compare.py`, `diff.py` | What is different in two variants or two uploads: in the objects, and in the lines of the files |
 | `browse.py` | The source files, the search in them, and what a line is about |
+| `arxml/` | Changes ARXML files, also with Excel and from DBC files. `__init__.py` says what is where |
 | `reviews.py` | What people say about the differences |
 | `export/` | Excel, Word and JSON, and the report of a comparison |
 | `cli.py` | The command line |

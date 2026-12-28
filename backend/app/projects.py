@@ -6,6 +6,7 @@
     <data>/<id>/update/         new versions of them that are not complete yet, see refresh.py
     <data>/<id>/results/<v>/    what was read, see output.py
     <data>/<id>/reviews.json    what people say about differences, see reviews.py
+    <data>/<id>/draft/          changes of ARXML files that are not on the PC yet, see arxml/
     <data>/<id>/versions/<n>/   the same again, from before a refresh, see versions.py
 
 Whose projects they are is in a database, see workspaces.py.
@@ -295,7 +296,9 @@ def _work(path: Path, project: dict, wanted: list[str] | None, token: str, say) 
 
 
 def variants_in(paths: list[str], below: str = "") -> list[Variant]:
-    if found := find_variants(paths, below):
+    found = find_variants(paths, below)
+    # Before the first code is generated, there are only the ARXML files to make it from
+    if found or any(path.lower().endswith(".arxml") for path in paths):
         return found
     place = f" below “{below}”" if below else ""
     raise ToolError(

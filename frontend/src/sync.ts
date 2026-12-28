@@ -5,7 +5,7 @@ import type { Picked } from './files'
 export interface Stored { path: string; size: number; sha256: string }
 
 /** Without HTTPS or localhost, a browser gives no checksums. Then files of the same size are sent, and the server compares them. */
-async function checksum(file: File): Promise<string | null> {
+export async function checksum(file: Blob): Promise<string | null> {
   if (!globalThis.crypto?.subtle) return null
   const sum = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
   return [...new Uint8Array(sum)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
