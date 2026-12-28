@@ -99,6 +99,7 @@ them, for example one for each team. The name of the workspace on the first page
 - **An archive**: ZIP, TAR, TGZ, TAR.XZ or TAR.BZ2.
 - **A repository on GitHub**: its address, and a branch, tag or commit if it is not the default branch.
   A private one needs a token that can read its contents. For GitHub Enterprise, add the server to `GITHUB_HOSTS`.
+  The address can also be the link of a folder, as the browser shows it on GitHub: `https://github.com/owner/name/tree/main/Demo/bsw`.
   With a folder, only this folder and the headers around it are unpacked and count for the [limits](#limits). GitHub
   still sends the whole repository, which can have at most 1 GB as a ZIP file.
 

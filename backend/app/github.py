@@ -2,7 +2,7 @@
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
@@ -54,6 +54,31 @@ def repository(address: str) -> Repository:
     return Repository(host, owner, name, rest)
 
 
+def chosen(address: str, ref: str, folder: str) -> tuple[Repository, str, str]:
+    """What the three fields of the page mean together: the address can have a branch and a folder,
+    and the folder can be a link that was copied from the browser."""
+    found, ref, folder = repository(address), ref.strip(), folder.strip()
+    if "://" in folder:
+        link = repository(folder)
+        if replace(link, rest="") != replace(found, rest=""):
+            raise ToolError("The folder is a link to another repository than the address.")
+        found, folder = link, ""
+    folder = folder.strip("/")
+    if ref and found.rest and not _starts_with(found.rest, ref):
+        # Only GitHub knows where the branch in the address ends. Without its folder, everything
+        # would be loaded, and nobody would know why.
+        if "/" in found.rest and not folder:
+            raise ToolError(
+                f"The link is not to “{ref}”. Leave the branch empty to use the one in the link."
+            )
+        found = replace(found, rest="")
+    return found, ref, folder
+
+
+def _starts_with(rest: str, ref: str) -> bool:
+    return rest == ref or rest.startswith(f"{ref}/")
+
+
 def client(token: str) -> httpx.Client:
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "doc-parse"}
     if token:
@@ -77,7 +102,7 @@ def resolve(http: httpx.Client, source: Repository, ref: str, token: str) -> tup
     """Branch, commit, and the folder from the address."""
     if ref:
         tries = [(ref, "")]
-        if source.rest and source.rest.startswith(ref):
+        if _starts_with(source.rest, ref):
             tries = [(ref, source.rest[len(ref) :].strip("/"))]
     elif source.rest:
         # In /tree/feature/x/gen, only GitHub knows where the name of the branch ends

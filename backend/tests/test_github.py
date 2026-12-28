@@ -107,6 +107,31 @@ def test_only_a_folder_counts(server, settings, monkeypatch, in_address):
     assert done["size"] == sum(needed.values())
 
 
+LINK = "https://github.com/owner/name/tree/feature/x/DemoEcu/bsw"
+
+
+@pytest.mark.parametrize("fields", [
+    (LINK, "", ""), (LINK, "feature/x", ""), (f"{LINK}/", " feature/x ", ""),
+    ("owner/name", "", LINK), ("owner/name", "feature/x", LINK),
+    ("owner/name", "feature/x", "/DemoEcu/bsw/"), (LINK, "feature/x", "DemoEcu/bsw"),
+])  # fmt: skip
+def test_a_link_to_a_folder_in_any_field(server, tmp_path, fields):
+    source, ref, folder = github.chosen(*fields)
+    found = github.download(source, ref, "", tmp_path / "a.zip", lambda _size: None)
+    assert (found[0], folder or found[2]) == ("feature/x", "DemoEcu/bsw")
+
+
+def test_links_that_do_not_fit():
+    with pytest.raises(ToolError, match="another repository"):
+        github.chosen("owner/other", "", LINK)
+    for ref in ("main", "feat"):
+        with pytest.raises(ToolError, match="Leave the branch empty"):
+            github.chosen(LINK, ref, "")
+    # Only a branch in the link, or a folder of its own: the field says which branch it is
+    assert github.chosen("owner/name/tree/main", "v1", "")[0].rest == ""
+    assert github.chosen(LINK, "v1", "a/b")[1:] == ("v1", "a/b")
+
+
 def test_without_a_folder_all_files_count(server, settings, monkeypatch):
     monkeypatch.setattr(settings, "max_unpacked_bytes", 1000)
     done, _ = load("https://github.com/owner/name")
