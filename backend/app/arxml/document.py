@@ -448,14 +448,16 @@ class Changes:
     def copy(
         self, container: Container, name: str, moved: dict[str, str],
         values: dict[int, dict[str, list[str]]], patterns: Patterns,
+        inner: dict[int, list[Fresh]] | None = None,
     ) -> bytes:  # fmt: skip
         """The same container with another name. References to a path in `moved`, or to something
         inside of it, go to the new path. `values` are other values, by the number of the
-        container in it."""
+        container in it, and `inner` are more containers for it."""
         document, parts = self.document, [(*container.name_at, document_name(name))]
         for one in container.all():
             other = values.get(one.number, {})
-            parts += self.of(one, other, [], patterns)
+            new = [self.element(f, patterns) for f in (inner or {}).get(one.number, ())]
+            parts += self.of(one, other, new, patterns)
             for value in one.values:
                 if value.reference and value.inner and value.column not in other:
                     if (target := follow(value.text, moved)) != value.text:

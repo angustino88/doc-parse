@@ -365,9 +365,9 @@ def get_faults(project_id: str, scope: str = "") -> dict:
 
 
 @router.get("/faults/sheet")
-def get_fault_list(project_id: str, scope: str = "") -> FileResponse:
+def get_fault_list(project_id: str, scope: str = "", all: bool = False) -> FileResponse:
     draft = Draft(project_id)
-    return _table(draft, "faults.xlsx", lambda path: faults.write(draft, scope, path))
+    return _table(draft, "faults.xlsx", lambda path: faults.write(draft, scope, path, all))
 
 
 @router.post("/faults", dependencies=[may_edit])

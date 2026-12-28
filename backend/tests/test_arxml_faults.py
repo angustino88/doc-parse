@@ -7,6 +7,7 @@ import pytest
 from openpyxl import load_workbook
 from test_arxml import CFG, arxml  # noqa: F401
 
+from app.arxml import dem
 from app.arxml.faults import read_code
 from app.errors import ToolError
 from app.sample import _box, _values_file, sample_files
@@ -60,7 +61,9 @@ def blocks(one):
 
 def test_the_list_as_it_is(hub):
     one = hub()
-    assert one.get("/faults") == {"events": 8, "dtcs": 4, "functions": 4, "inhibitions": 6}
+    about = one.get("/faults")
+    counts = {"events": 8, "dtcs": 4, "functions": 4, "inhibitions": 6}
+    assert {k: about[k] for k in counts} == counts
     data = one.excel()
     book = load_workbook(io.BytesIO(data))
     assert book.sheetnames[0] == "Fault list"
@@ -72,6 +75,7 @@ def test_the_list_as_it_is(hub):
     assert row["Functions"] == "Fid_EngineSpeed: FIM_LAST_FAILED"
     assert row["DemDebounceCounterBasedClassRef"] == "Debounce_Fast"  # it is deep inside
     assert row["DemDTCAttributesRef"] == "Attributes_High"
+    assert row["DemDTCPriority"] == "1" and row["DemDebounceCounterIncrementStepSize"] == "64"
     plan = one.give(data, apply="true")
     assert (plan["total"], plan["errors"], plan["notes"]) == (0, [], [])
     assert {r["state"] for r in plan["rows"]} == {"same"} and one.states() == {}
@@ -254,6 +258,191 @@ def test_an_older_autosar(hub):
     deep = f"{INHIBIT}/FiMInhEventId/FiMInhRefChoice/FiMInhChoiceDemRef"
     assert [r["values"] for r in one.rows(deep)] == [{"FiMInhEventRef": [f"{SET}/Event_3"]}] * 2
     assert one.get("/faults")["inhibitions"] == 2
+
+
+# All attributes of an event and of a DTC
+
+
+def value_of(attribute, number):
+    """Something that fits, and that nothing else has."""
+    if attribute.type in "rc":
+        return f"/Other/{attribute.choices[0]}/N{number}"
+    return {"b": "true", "f": f"0.{number}", "s": f"Fnc_{number}", "i": str(1000 + number)}.get(
+        attribute.type, attribute.choices[-1] if attribute.choices else ""
+    )
+
+
+def everything(one, event):
+    """All values of an event, of what is inside, of its DTC and of what these share."""
+    found, todo = {}, [f"{SET}/{event}"]
+    kinds = [k["kind"] for k in one.get()["kinds"] if k["kind"].startswith("Dem/DemConfigSet/")]
+    rows = [(k.rpartition("/")[2], r) for k in kinds for r in one.rows(k)]
+    done = set()
+    while todo:
+        path = todo.pop()
+        for last, row in rows:
+            if row["path"] in done or not f"{row['path']}/".startswith(f"{path}/"):
+                continue
+            done.add(row["path"])
+            for column, texts in row["values"].items():
+                found.setdefault((last, column), []).extend(texts)
+                shared = ("DTCAttributes", "ObdDTC", "Class", "Base", "Based", "DTC", "DTCClass")
+                if column.startswith("Dem") and column.removesuffix("Ref").endswith(shared):
+                    todo += [t for t in texts if t.startswith(SET)]
+    return found
+
+
+@pytest.mark.parametrize("old", [False, True])
+@pytest.mark.parametrize("event", ["Fresh_Event", None])
+def test_every_attribute_of_autosar(hub, old, event):
+    """Each one that the standard has, for a new event and for one that is there."""
+    if not old:
+        files = sample_files()
+        above = "/AUTOSAR/EcucDefs/Dem/DemConfigSet"
+        obd = _box(above, "DemObdDTC", "Obd_1", [("DemDtcValue", "i 1")])
+        mark = b"<SUB-CONTAINERS>"
+        at = files[DEM].index(mark, files[DEM].index(b"DemConfigSet</DEFINITION-REF>")) + len(mark)
+        files[DEM] = files[DEM][:at] + obd.encode() + files[DEM][at:]
+    one = hub(old_files() if old else files)
+    event = event or ("Event_1" if old else FIRST)
+    known = {a["name"]: a for a in one.get("/faults")["attributes"]}
+    table, row, expected = dem.OLD if old else dem.NEW, {}, {}
+    for number, name in enumerate(known):
+        container, column = known[name]["container"], name.rpartition("/")[2]
+        attribute = next(a for a in table[container] if a.column == column)
+        if column not in dem.SHARED:
+            row[name] = expected[container, column] = value_of(attribute, number)
+    if not old:
+        row["DemObdDTCRef"] = "Obd_1"
+    # Only what is for another way of debouncing is not possible for this event
+    missing = {a.container for c in one.get("/faults")["missing"] for a in table[c]}
+    assert missing <= {
+        "DemDebounceTimeBase", "DemDebounceTimeBased", "DemDebounceTimeBaseClass",
+        "DemDebounceTimeBasedClass", "DemCallbackGetFDC",
+    }  # fmt: skip
+    for container, attributes in table.items():
+        if container not in missing:
+            for a in attributes:
+                assert a.column in dem.SHARED or (container, a.column) in expected
+    names = ["Event", "DTC", "DTC code", *row]
+    plan = one.give([names, [event, "DTC_All", "0xC4AA00", *row.values()]], apply="true")
+    assert plan["errors"] == []
+    got = everything(one, event)
+    lost = {k: v for k, v in expected.items() if v not in got.get(k, [])}
+    assert not lost and len(expected) == (42 if old else 69)
+    # And the list has them all too, so nothing is lost on the way back
+    data = one.excel()
+    names, *lines = [[c.value for c in r] for r in load_workbook(io.BytesIO(data)).worksheets[0]]
+    line = next(dict(zip(names, r)) for r in lines if r[0] == event)
+    assert {k: line[k] for k in row if not k.endswith("Ref")} == {
+        k: v for k, v in row.items() if not k.endswith("Ref")
+    }
+    again = one.give(data)
+    assert (again["total"], again["errors"]) == (0, [])
+
+
+def test_a_column_for_each_attribute(hub, client):
+    one = hub()
+    few = load_workbook(io.BytesIO(one.excel())).worksheets[0][1]
+    many = client.get(f"{one.base}/faults/sheet", params={"all": "true"}).content
+    names = [c.value for c in load_workbook(io.BytesIO(many)).worksheets[0][1]]
+    assert {c.value for c in few} < set(names)
+    assert {"DemIndicatorRef", "DemAgingCycleRef", "DemStorageConditionGroupRef"} <= set(names)
+    assert one.give(many)["total"] == 0
+
+
+def test_values_that_others_share(hub):
+    """DemDTCAttributes is for several DTCs. The others keep what they have."""
+    one = hub()
+    names = ["Event", "DTC", "DemDTCPriority"]
+    attributes = "Dem/DemConfigSet/DemDTCAttributes"
+    second, third = "BrakePressure_OpenLoad_2", "SteeringAngle_Timeout_3"
+    plan = one.give([names, [second, "DTC_BrakePressure_2", "5"]], apply="true")
+    assert "new Attributes_Low_1 like it with DemDTCPriority 5" in plan["notes"][0]
+    new = one.row(attributes, "Attributes_Low_1")["values"]
+    assert new == one.row(attributes, "Attributes_Low")["values"] | {"DemDTCPriority": ["5"]}
+    ref = one.row(DTC_KIND, "DTC_BrakePressure_2")["values"]["DemDTCAttributesRef"]
+    assert ref == [f"{SET}/Attributes_Low_1"]
+    # The next one with these values takes the same container
+    plan = one.give([names, [third, "DTC_SteeringAngle_3", "5"]], apply="true")
+    assert plan["notes"] == [] and len(one.rows(attributes)) == 3
+    # If all that have it want the same, it is changed itself. It is alone here
+    plan = one.give([names, [FIRST, "DTC_EngineSpeed_1", "3"], ["New", "DTC_N", "3"]])
+    assert "needs a “DTC code”" in plan["errors"][0]
+    plan = one.give([names, [FIRST, "DTC_EngineSpeed_1", "3"]], apply="true")
+    assert one.row(attributes, "Attributes_High")["values"]["DemDTCPriority"] == ["3"]
+    assert plan["total"] == 1 and plan["notes"] == []
+
+
+def test_debouncing_of_one_event(hub):
+    one = hub()
+    step, ref = "DemDebounceCounterIncrementStepSize", "DemDebounceCounterBasedClassRef"
+    one.give([["Event", step], [FIRST, "32"]], apply="true")
+    classes = "Dem/DemConfigSet/DemDebounceCounterBasedClass"
+    assert one.row(classes, "Debounce_Fast_1")["values"][step] == ["32"]
+    assert one.row(classes, "Debounce_Fast")["values"][step] == ["64"]
+    # Another class, but the other cells of the row are still those from before
+    one.give([["Event", ref, step], [FIRST, "Debounce_Slow", "32"]], apply="true")
+    inner = f"{EVENT}/DemDebounceAlgorithmClass/DemDebounceCounterBased"
+    [found] = [r for r in one.rows(inner) if f"/{FIRST}/" in r["path"]]
+    assert found["values"][ref] == [f"{SET}/Debounce_Slow"]
+    assert len(one.rows(classes)) == 3
+
+
+def test_warning_lamps(hub):
+    """An event can have several, and at first no event here has one."""
+    one, kind = hub(), f"{EVENT}/DemIndicatorAttribute"
+    names = ["Event", "DemIndicatorRef", "DemIndicatorBehaviour", "DemIndicatorRef 2"]
+    plan = one.give([
+        names, [FIRST, "/L/Mil", "DEM_INDICATOR_CONTINUOUS", "/L/Red"],
+        ["New", "/L/Mil", "BLINK", ""],
+    ], apply="true")  # fmt: skip
+    assert plan["errors"] == []
+    refs = [(r["name"], r["values"]["DemIndicatorRef"]) for r in one.rows(kind)]
+    assert sorted(refs) == [
+        ("DemIndicatorAttribute", ["/L/Mil"]), ("DemIndicatorAttribute", ["/L/Mil"]),
+        ("DemIndicatorAttribute_2", ["/L/Red"]),
+    ]  # fmt: skip
+    notes = "\n".join(plan["notes"])
+    assert "“BLINK” is not a value that AUTOSAR has" in notes
+    assert f"wants DemIndicatorBehaviour in each DemIndicatorAttribute, but the list has no value for it: {FIRST}" in notes  # fmt: skip # noqa: E501
+    [healing] = [n for n in plan["notes"] if "DemIndicatorHealingCycleCounterThreshold" in n]
+    assert healing.endswith(f": New, {FIRST}, {FIRST}.")
+    header = [c.value for c in load_workbook(io.BytesIO(one.excel())).worksheets[0][1]]
+    assert "DemIndicatorRef 2" in header
+    assert one.give(one.excel())["total"] == 0
+    plan = one.give([["Event", "DemIndicatorRef 3"], ["GearState_Implausible_8", "/L/Mil"]])
+    assert "not for DemIndicatorAttribute 2" in plan["errors"][0]
+
+
+def test_values_of_a_dtc_without_its_name(hub):
+    one = hub()
+    names = ["Event", "DemDTCSeverity", "DemEventId"]
+    plan = one.give([names, [FIRST, "DEM_SEVERITY_NO_SEVERITY", "99"]], apply="true")
+    severity = one.row(DTC_KIND, "DTC_EngineSpeed_1")["values"]["DemDTCSeverity"]
+    assert severity == ["DEM_SEVERITY_NO_SEVERITY"]
+    assert one.row(EVENT, FIRST)["values"]["DemEventId"] == ["1"]
+    assert plan["notes"] == [
+        "DemEventId is not taken from the list. A new event gets the next free one."
+    ]
+    plan = one.give([names, ["New", "DEM_SEVERITY_NO_SEVERITY", ""]])
+    assert "no DTC" in plan["errors"][0]
+
+
+def test_another_dtc_in_a_list_from_here(hub):
+    """Only the name of the DTC is another one, and the cells next to it are those of the old."""
+    one = hub()
+    book = load_workbook(io.BytesIO(one.excel()))
+    sheet = book.worksheets[0]
+    column = [c.value for c in sheet[1]].index("DTC") + 1
+    assert sheet.cell(2, 1).value == FIRST
+    sheet.cell(2, column).value = "DTC_BrakePressure_2"
+    book.save(out := io.BytesIO())
+    plan = one.give(out.getvalue(), apply="true")
+    assert (plan["errors"], plan["total"]) == ([], 1)
+    assert one.row(EVENT, FIRST)["values"]["DemDTCRef"] == [f"{SET}/DTC_BrakePressure_2"]
+    before = {"DemDtcValue": [str(0xC10100)], "DemDTCAttributesRef": [f"{SET}/Attributes_Low"]}
+    assert before.items() <= one.row(DTC_KIND, "DTC_BrakePressure_2")["values"].items()
 
 
 def test_without_dem(hub, client):

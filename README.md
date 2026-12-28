@@ -198,10 +198,21 @@ load one of your own as Excel or CSV. The first row has the names of the columns
 | `DTC`, `DTC code` | The code as `0xC10011`, `C10011` or `U0100-11`. With only the code, the DTC with this code is taken. If there is none, the event's own DTC gets the code if no other event has it, or else a new DTC is made. If both are empty, the event has no DTC |
 | `Functions` | The FIDs that it blocks, one in each line or with commas. With a mask, `Fid_Name: FIM_TESTED`. If it is empty, the event blocks nothing |
 | `Like` | Another event that a new one is made like. Else it is the one that fits best |
-| All others | Parameters by their names, such as `DemOperationCycleRef` or `DemDTCSeverity`. An empty cell leaves the value as it is |
+| All others | Attributes by their names, such as `DemOperationCycleRef` or `DemDTCPriority`. An empty cell leaves the value as it is |
+
+All attributes that AUTOSAR 4.0.3, 4.2.2 and R22-11 have for an event and a DTC can be columns, and also those that only your
+build tool has, if one of your files uses them. The page lists them all with their values. With **Also attributes that are not
+used yet**, the downloaded list has a column for each. What nothing uses yet is written as in the standard, and only your build
+tool can say if it knows it.
 
 - What is new is a copy of one that is there, with the next free ID. So at least one event, one DTC and one inhibition have
   to be there, and it works with the names of AUTOSAR 4.0 (`DemDTCClass`) and of 4.2 and later (`DemDTC`).
+- Priority, aging, memory, freeze frame and extended data of a DTC are in `DemDTCAttributes`, and the limits for debouncing in
+  classes such as `DemDebounceCounterBasedClass`. Several DTCs or events share one of these. If all of them get the same new
+  value, it is changed. If only some do, they get another one that has these values, or a new one, and the page says so.
+- Warning lamps (`DemIndicatorAttribute`) and callbacks are made if an event does not have them yet. A second lamp has a 2 after
+  the name, such as `DemIndicatorRef 2`. The kind of debouncing of an event that is there cannot be changed here.
+- What an attribute only names, such as a freeze frame class or an operation cycle, has to be there already.
 - Several events can have the same DTC. Then their rows have to say the same about it.
 - An event that is not in the list stays, and also a DTC that no event has any more. Only inhibitions are deleted.
 - A function with an unknown name is a new one, and the page lists them, because it can also be a typing mistake.

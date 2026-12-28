@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { call, search } from './api'
 import type { Hub } from './Arxml'
 import { arxmlAddress, arxmlPath, type FaultPlan, give } from './arxml'
@@ -11,15 +11,19 @@ const CHIPS = { new: ['new', 'New'], changed: ['changed', 'Changed'], same: ['',
 const ORDER = { new: 0, changed: 1, gone: 2, same: 3 }
 const FEW = 100
 
+interface Attribute { name: string; container: string; of: 'event' | 'dtc'; used: number; all: number; choices: string[]; release: string }
+interface About { events: number; dtcs: number; functions: number; inhibitions: number; attributes: Attribute[]; missing: string[] }
+
 /** One table with a row for each event makes the containers of Dem and FiM. */
 export function ArxmlFaults({ hub }: { hub: Hub }) {
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [done, setDone] = useState(0)
   const [most, setMost] = useState(FEW)
+  const [all, setAll] = useState(false)
   const about = useQuery({
     queryKey: [...hub.key, 'faults', hub.data.print],
-    queryFn: () => call<{ events: number; dtcs: number; functions: number; inhibitions: number }>(`${arxmlPath(hub.project.id)}/faults${search({ scope: hub.scope })}`),
+    queryFn: () => call<About>(`${arxmlPath(hub.project.id)}/faults${search({ scope: hub.scope })}`),
   })
   const run = useMutation({
     mutationFn: ({ file, print }: { file: File; print?: string }) => give<FaultPlan>(hub.project.id, 'faults', file, { scope: hub.scope, ...(print ? { apply: true, print } : {}) }),
@@ -38,8 +42,9 @@ export function ArxmlFaults({ hub }: { hub: Hub }) {
         <>
           <p>{plural(there.events, 'event')}, {plural(there.dtcs, 'DTC')}, {plural(there.functions, 'function')} and {plural(there.inhibitions, 'inhibition')} are here.</p>
           <div className="buttons">
-            <a className="button" download href={arxmlAddress(hub.project.id, 'faults/sheet', { scope: hub.scope })}>Download the list as Excel</a>
+            <a className="button" download href={arxmlAddress(hub.project.id, 'faults/sheet', { scope: hub.scope, all: all ? 'true' : undefined })}>Download the list as Excel</a>
             <button className="primary" onClick={() => input.current?.click()}>{file ? 'Load another list' : 'Load a list'}</button>
+            <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Also attributes that are not used yet</label>
             {file && <span className="wrap">{file.name}</span>}
             <input ref={input} type="file" hidden aria-label="Fault list" accept=".xlsx,.xlsm,.csv" onChange={(e) => { const next = e.target.files?.[0]; e.target.value = ''; if (next) look(next) }} />
           </div>
@@ -54,6 +59,7 @@ export function ArxmlFaults({ hub }: { hub: Hub }) {
           <div><dt>All others</dt><dd>Parameters by their names, such as <code>DemOperationCycleRef</code>. An empty cell leaves it as it is.</dd></div>
         </dl>
       )}
+      {!file && !!there?.events && <Attributes about={there} />}
       {run.isPending && <Loading small text="Comparing the list with the configuration" />}
       <ErrorText error={run.error} />
       {done > 0 && <p><strong className="good">✓ {plural(done, 'change')} taken over.</strong> <a href={hub.link('changes')}>Look at them, and save them to your PC</a></p>}
@@ -77,5 +83,36 @@ export function ArxmlFaults({ hub }: { hub: Hub }) {
         </>
       )}
     </div>
+  )
+}
+
+/** What the list can have, so that nobody has to guess the names. */
+function Attributes({ about }: { about: About }) {
+  const groups = new Map<string, Attribute[]>()
+  for (const a of about.attributes) {
+    const title = `${a.of === 'event' ? 'Event' : 'DTC'}: ${a.container}`
+    groups.set(title, [...(groups.get(title) ?? []), a])
+  }
+  return (
+    <details>
+      <summary>All {about.attributes.length} attributes of an event and its DTC</summary>
+      <p className="muted">Each name is a column that the list can have. They are those of your files, and all others of AUTOSAR (4.0.3, 4.2.2 and R22-11). One that nothing uses yet is written as AUTOSAR says, so look if your build tool knows it.</p>
+      <table className="plain">
+        <thead><tr><th>Column</th><th>Used by</th><th>Values</th></tr></thead>
+        <tbody>{[...groups].map(([title, attributes]) => (
+          <Fragment key={title}>
+            <tr><th colSpan={3} scope="rowgroup">{title}</th></tr>
+            {attributes.map((a) => (
+              <tr key={a.name}>
+                <td className="wrap">{a.name}{a.release && !a.used && <span className="muted"> ({a.release === '4.2' ? 'in 4.2.2, not in R22-11' : 'in R22-11, not in 4.2.2'})</span>}</td>
+                <td>{a.used ? `${a.used} of ${a.all}` : <span className="muted">Not yet</span>}</td>
+                <td className="wrap small">{a.choices.join(', ')}</td>
+              </tr>
+            ))}
+          </Fragment>
+        ))}</tbody>
+      </table>
+      {about.missing.length > 0 && <p className="muted">Not possible here, because these files have none that a new one could be made like: {about.missing.join(', ')}.</p>}
+    </details>
   )
 }
