@@ -1,3 +1,4 @@
+import hashlib
 import time
 
 import pytest
@@ -62,5 +63,26 @@ def upload(client, wait):
         client.post(f"/api/v1/projects/{project}/start")
         assert wait(project)["status"] == "ready"
         return project
+
+    return make
+
+
+@pytest.fixture
+def refresh(client, wait):
+    """Does what the page does: sends what is different, and returns the answer."""
+
+    def make(project, files, most=None):
+        base = f"/api/v1/projects/{project}"
+        there = {f["path"]: f["sha256"] for f in client.get(f"{base}/source").json()}
+        new = {p: d for p, d in files.items() if there.get(p) != hashlib.sha256(d).hexdigest()}
+        assert most is None or len(new) <= most
+        update = client.post(f"{base}/update").json()["id"]
+        if new:
+            sent = [("files", (name, data)) for name, data in new.items()]
+            assert client.post(f"{base}/update/{update}/files", files=sent).status_code == 204
+        answer = client.post(f"{base}/update/{update}/apply", json={"paths": list(files)})
+        assert answer.status_code == 200, answer.text
+        wait(project)
+        return answer.json()
 
     return make

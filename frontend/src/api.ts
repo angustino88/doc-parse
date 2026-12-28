@@ -8,6 +8,8 @@ export interface Variant {
 }
 export interface Project {
   id: string; name: string; created: string; refreshed?: string
+  /** Which version it is, and how many files are different from the one before. `of`: this is an earlier version of that project */
+  number?: number; changed?: number; of?: string; kept?: boolean
   source: { kind: 'upload' | 'github' | 'example'; label?: string; address?: string; ref?: string; commit?: string; folder?: string }
   status: 'uploading' | 'working' | 'ready' | 'failed'; step: string; progress: number; error: string
   files: number; variants: Variant[]
@@ -61,6 +63,8 @@ export interface ChangedFiles { files: ChangedFile[]; same: number }
 /** sign, line before, line after, text */
 export type DiffLine = [' ' | '+' | '-', number | null, number | null, string]
 export interface FileDiff { a: string | null; b: string | null; total: number; next: number | null; hunks: DiffLine[][]; about_a: Record<number, Thing[]>; about_b: Record<number, Thing[]> }
+/** The code of two objects from one array or define. The id is of the whole file, if both have it. */
+export interface ObjectCode { symbol: string; same: boolean; a: { file: string; line: number } | null; b: { file: string; line: number } | null; id: string | null; lines: DiffLine[] }
 export interface Page<T> { total: number; rows: T[] }
 
 const ROOT = '/api/v1'

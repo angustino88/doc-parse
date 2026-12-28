@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, SecretStr
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app import browse, compare, diff, github, projects, refresh, related
+from app import browse, compare, diff, github, projects, refresh, related, versions
 from app.config import get_settings
 from app.errors import ToolError
 from app.export import Selection, changes, excel, json_file, word
@@ -85,6 +85,10 @@ class Refreshed(BaseModel):
     paths: list[str] = Field(max_length=100_000)  # of all files that the folder has now
 
 
+class Kept(BaseModel):
+    kept: bool
+
+
 class Read(BaseModel):
     variants: list[str] = Field(max_length=100)
 
@@ -96,8 +100,8 @@ def info() -> dict:
 
 
 @router.get("/projects")
-def list_projects() -> list[dict]:
-    return projects.everything()
+def list_projects(versions: bool = False) -> list[dict]:
+    return projects.everything(versions)
 
 
 @router.post("/projects")
@@ -170,7 +174,13 @@ def apply_update(project_id: str, update: str, body: Refreshed, request: Request
     project, changed, wanted = refresh.apply(project_id, update, body.paths)
     if wanted:
         request.app.state.work.submit(project_id, wanted)
-    return {"project": project, "changed": changed}
+    before = versions.before(project) if changed else None
+    return {"project": project, "changed": changed, "read": wanted, "before": before}
+
+
+@router.post("/projects/{project_id}/keep")
+def keep_version(project_id: str, body: Kept) -> dict:
+    return versions.keep(project_id, body.kept)
 
 
 @router.post("/projects/{project_id}/read")
@@ -437,6 +447,14 @@ def get_changed_file(
     context: Annotated[int, Query(ge=0, le=1_000_000)] = 3, start: Offset = 0,
 ) -> dict:  # fmt: skip
     return diff.file(*results, id, code, context, start)
+
+
+@router.get("/projects/{project_id}/compare/code")
+def get_code_of_objects(
+    results: Pair, id: str, row: Annotated[int, Query(ge=0)], to: Annotated[int, Query(ge=0)]
+) -> list[dict]:  # fmt: skip
+    """The code of one object of each variant, next to each other."""
+    return diff.objects(*results, id, row, to)
 
 
 def _searched(entry: dict) -> str:

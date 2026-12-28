@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { call, type Project, send } from './api'
 import { batches, choose, fromInput, isArchive, type Picked } from './files'
 import { canKeep, filesOf, pickFolder, recall, remember } from './local'
+import { href } from './route'
 import { align, changes, type Stored } from './sync'
 import { Dialog, message, plural } from './ui'
 
@@ -11,15 +12,17 @@ import { Dialog, message, plural } from './ui'
  * Brings the files of this PC into the project that is already there. Only what is different is sent, and only the
  * variants that have it are read again. It also looks by itself when the page is opened, if the browser still allows it.
  */
-export function Refresh({ project }: { project: Project }) {
+export function Refresh({ project, variant }: { project: Project; variant?: string }) {
   const client = useQueryClient()
   const folder = useRef<FileSystemDirectoryHandle>(undefined)
   const busy = useRef(false)
   const input = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState('')
-  const [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null)
+  const [said, setSaid] = useState<{ text: string; bad?: boolean; changes?: string } | null>(null)
   const [other, setOther] = useState<{ files: Picked[]; name: string } | null>(null)
   const { id } = project
+  const now = useRef({ project, variant })
+  now.current = { project, variant }
   const base = `/projects/${encodeURIComponent(id)}`
 
   const run = useCallback(async (read: () => Promise<Picked[]>, { quiet = false, sure = false } = {}) => {
@@ -43,15 +46,22 @@ export function Refresh({ project }: { project: Project }) {
         return
       }
       setStep(found.send.length ? `Sending ${plural(found.send.length, 'file')}` : 'Removing files')
+      const ready = now.current.project.variants.filter((v) => v.status === 'ready').map((v) => v.id)
       const update = `${base}/update/${(await call<{ id: string }>(`${base}/update`, 'POST')).id}`
       for (const batch of batches(found.send)) {
         const form = new FormData()
         for (const { path, file } of batch) form.append('files', file, path)
         await send(`${update}/files`, form, () => {}, new AbortController().signal)
       }
-      const done = await call<{ project: Project; changed: number }>(`${update}/apply`, 'POST', { paths: files.map((f) => f.path) })
+      const done = await call<{ project: Project; changed: number; read: string[]; before: string | null }>(`${update}/apply`, 'POST', { paths: files.map((f) => f.path) })
       client.setQueryData(['project', id], done.project)
-      setSaid({ text: done.changed ? `${plural(done.changed, 'file')} refreshed` : 'Nothing changed' })
+      // The variant that somebody looks at, if it changed, and else the first one that did
+      const both = done.read.filter((v) => ready.includes(v))
+      const shown = both.find((v) => v === now.current.variant) ?? both[0]
+      setSaid({
+        text: done.changed ? `${plural(done.changed, 'file')} refreshed` : 'Nothing changed',
+        changes: done.before && shown ? href(id, shown, 'compare', { in: done.before, with: shown }) : undefined,
+      })
     } catch (problem) {
       const lost = (problem as Error).name === 'NotFoundError' || (problem as Error).name === 'NotReadableError'
       if (lost) folder.current = undefined // the next click asks for it
@@ -93,7 +103,7 @@ export function Refresh({ project }: { project: Project }) {
     <>
       <button className="quiet" disabled={!!step || project.status === 'working'} onClick={() => void refresh()}
         title="Loads what changed in the folder on this PC. The first time, or if the browser cannot remember it, it asks for the folder.">↻ Refresh</button>
-      <span className={`refresh-says small${said?.bad ? ' bad' : ''}`} role="status">{step ? `${step}…` : said?.text}</span>
+      <span className={`refresh-says small${said?.bad ? ' bad' : ''}`} role="status">{step ? `${step}…` : said?.text}{!step && said?.changes && <> <a href={said.changes} onClick={() => setSaid(null)}>What changed</a></>}</span>
       <input ref={input} type="file" hidden aria-label="Folder to refresh from" {...{ webkitdirectory: '' }}
         onChange={(e) => { const files = fromInput(e.target.files ?? []); e.target.value = ''; if (files.length) void run(async () => files) }} />
       {other && createPortal( // the top bar has its own colors

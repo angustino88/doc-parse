@@ -1,34 +1,10 @@
 """New files for a project that is already there."""
 
-import hashlib
-
-import pytest
 from test_compare import DEM, changed
 
 from app.sample import sample_files, sample_zip
 
 STATIC = "DemoEcu/static/CanIf/src/CanIf_Prv.h"
-
-
-@pytest.fixture
-def refresh(client, wait):
-    """Does what the page does: sends what is different, and returns the answer."""
-
-    def make(project, files, most=None):
-        base = f"/api/v1/projects/{project}"
-        there = {f["path"]: f["sha256"] for f in client.get(f"{base}/source").json()}
-        new = {p: d for p, d in files.items() if there.get(p) != hashlib.sha256(d).hexdigest()}
-        assert most is None or len(new) <= most
-        update = client.post(f"{base}/update").json()["id"]
-        if new:
-            sent = [("files", (name, data)) for name, data in new.items()]
-            assert client.post(f"{base}/update/{update}/files", files=sent).status_code == 204
-        answer = client.post(f"{base}/update/{update}/apply", json={"paths": list(files)})
-        assert answer.status_code == 200, answer.text
-        wait(project)
-        return answer.json()
-
-    return make
 
 
 def states(answer):
@@ -96,7 +72,7 @@ def test_files_and_variants_that_are_gone_or_new(client, upload, refresh, settin
     }  # fmt: skip
     assert found["files"] == len(more)
     root = settings.data_dir / "projects" / project
-    assert not list(root.rglob("ALPHA")) and not (root / "results" / "alpha").exists()
+    assert not list((root / "source").rglob("ALPHA")) and not (root / "results" / "alpha").exists()
 
 
 def test_a_folder_that_cannot_be_used_changes_nothing(client, upload):

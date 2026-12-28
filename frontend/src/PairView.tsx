@@ -2,10 +2,11 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { call, type Index, type Page, type Project, type Row, search, type Table, type Variant, variantPath } from './api'
 import { CellText, Sources } from './ObjectView'
-import { ChooseOther, useOther } from './Other'
+import { PairCode } from './PairCode'
+import { ChooseOther, inOrder, isBefore, useOther } from './Other'
 import { go, href, type Route, tableHref } from './route'
 import { pairs, placesOf, topicsOf, type Value } from './topics'
-import { Breakable, ErrorText, number } from './ui'
+import { Arrow, Breakable, ErrorText, number } from './ui'
 import type { Place } from './VariantPage'
 
 const MOST = 12
@@ -48,13 +49,15 @@ export function PairView({ path, route, data, table, project, variant, position,
 
   if (one.error || other.error) return <ErrorText error={one.error ?? other.error} />
   if (!a || !other.loaded) return one.data && !a ? <p className="empty">This object is not in this variant.</p> : null
+  // From an earlier version to a later one, as in the list of changes
+  const older = isBefore(other.project, project)
   const otherRoute: Route = { ...route, project: other.project?.id, variant: other.variant?.id }
   return (
     <div className="page object">
-      <div className="tools"><a href={tableHref(route, table.id, position)}>← {a.n || `No. ${a.i}`}</a></div>
-      <h1>Compare {table.title.toLowerCase().startsWith('dtc') ? 'DTCs' : table.title.toLowerCase()}</h1>
+      <div className="tools"><a className="back" href={tableHref(route, table.id, position)}><Arrow back />{a.n || `No. ${a.i}`}</a></div>
+      <h1>Compare {table.title.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase())}</h1>
       <div className="pick">
-        <div><span className="muted">{project.name}, {variant.name}</span><strong className="wrap">{a.n || `No. ${a.i}`}</strong></div>
+        <div style={{ order: older ? 1 : 0 }}><span className="muted">{project.name}, {variant.name}</span><strong className="wrap">{a.n || `No. ${a.i}`}</strong></div>
         <div>
           <div className="tools"><ChooseOther other={other} own={project} onChange={(p, v) => choose({ in: p, with: v, to: undefined })} /></div>
           <Pick key={`${otherPath} ${to}`} path={otherPath} table={table} chosen={b} onChoose={(row) => choose({ to: row })} />
@@ -64,7 +67,14 @@ export function PairView({ path, route, data, table, project, variant, position,
       {otherData && !otherTable && <p className="empty">The other variant has no such objects.</p>}
       {elsewhere && to === null && namesake.data && found === undefined && <p className="muted">There is no {a.n} in the other variant. Choose another one.</p>}
       {b && otherTable && otherData && (
-        <SideBySide one={{ name: elsewhere ? `${project.name}, ${variant.name}` : '', table, row: a, route, data, show }} two={{ name: elsewhere ? `${other.project!.name}, ${other.variant!.name}` : '', table: otherTable, row: b, route: otherRoute, data: otherData, show: (place) => show({ ...place, path: otherPath, open: href(otherRoute.project, otherRoute.variant, 'source', { file: place.file, line: place.line }) }) }} />
+        <SideBySide {...sidesOf(older, {
+          name: elsewhere ? `${project.name}, ${variant.name}` : '', table, row: a, route, data, show,
+          code: { project: project.id, variant: variant.id, row: position },
+        }, {
+          name: elsewhere ? `${other.project!.name}, ${other.variant!.name}` : '', table: otherTable, row: b, route: otherRoute, data: otherData,
+          show: (place) => show({ ...place, path: otherPath, open: href(otherRoute.project, otherRoute.variant, 'source', { file: place.file, line: place.line }) }),
+          code: { project: other.project?.id ?? project.id, variant: other.variant?.id ?? variant.id, row: to! },
+        })} whole={elsewhere ? (id) => href(route.project, route.variant, 'compare', { in: other.project?.id, with: other.variant?.id, tab: 'files', file: id }) : undefined} />
       )}
     </div>
   )
@@ -93,9 +103,10 @@ function Pick({ path, table, chosen, onChoose }: { path: string; table: Table; c
   )
 }
 
-interface Side { name: string; table: Table; row: Row; route: Route; data: Index; show: (place: Place) => void }
+interface Side { name: string; table: Table; row: Row; route: Route; data: Index; show: (place: Place) => void; code: { project: string; variant: string; row: number } }
+const sidesOf = (swap: boolean, a: Side, b: Side) => { const [one, two] = inOrder(swap, a, b); return { one, two } }
 
-function SideBySide({ one, two }: { one: Side; two: Side }) {
+function SideBySide({ one, two, whole }: { one: Side; two: Side; whole?: (file: string) => string }) {
   const [all, setAll] = useState(false)
   const topics = useMemo(() => {
     const [a, b] = [one, two].map(({ table, row }) => topicsOf(table, row)?.topics ?? placesOf(table, row)) as [ReturnType<typeof placesOf>, ReturnType<typeof placesOf>]
@@ -130,6 +141,8 @@ function SideBySide({ one, two }: { one: Side; two: Side }) {
           ))}
         </table>
       )}
+      <PairCode project={one.code.project} all={all} one={one} two={two} whole={whole}
+        query={{ a: one.code.variant, b: two.code.variant, other: two.code.project, id: one.table.id, row: one.code.row, to: two.code.row }} />
     </>
   )
 }

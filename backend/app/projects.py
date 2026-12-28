@@ -5,6 +5,7 @@
     <data>/<id>/source/         the useful files
     <data>/<id>/update/         new versions of them that are not complete yet, see refresh.py
     <data>/<id>/results/<v>/    what was read, see output.py
+    <data>/<id>/versions/<n>/   the same again, from before a refresh, see versions.py
 
 Only one side writes project.json at a time: the API until the work starts, then the work.
 """
@@ -15,6 +16,7 @@ import re
 import secrets
 import shutil
 import threading
+from collections.abc import Iterable
 from concurrent.futures import Future, ProcessPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,7 +34,7 @@ from app.parsing.scan import Variant, find_variants
 from app.sample import sample_files
 
 log = logging.getLogger(__name__)
-_ID = re.compile(r"[0-9a-f]{16}$")
+_ID = re.compile(r"([0-9a-f]{16})(?:-([1-9][0-9]{0,8}))?")  # with the number of a version
 MOST_AT_ONCE = 12  # variants that are read without being asked for
 
 
@@ -41,8 +43,11 @@ def root() -> Path:
 
 
 def folder(project_id: str) -> Path:
-    path = root() / project_id
-    if not _ID.match(project_id) or not (path / "project.json").is_file():
+    found = _ID.fullmatch(project_id)
+    path = root() / (found[1] if found else "")
+    if found and found[2]:
+        path = path / "versions" / found[2]
+    if not found or not (path / "project.json").is_file():
         raise ToolError("This project is not there any more.", 404)
     return path
 
@@ -58,14 +63,28 @@ def write(path: Path, project: dict) -> None:
     temporary.replace(path / "project.json")
 
 
-def everything() -> list[dict]:
+def everything(versions: bool = False) -> list[dict]:
+    """All projects, the newest one first. If asked for, with the versions of each one behind it."""
+    found = sorted(_read(root().glob("*/project.json")), key=lambda p: p["created"], reverse=True)
+    if not versions:
+        return found
+    return [one for p in found for one in (p, *versions_of(root() / p["id"]))]
+
+
+def versions_of(path: Path) -> list[dict]:
+    """The last one first."""
+    found = _read(p for p in path.glob("versions/*/project.json") if p.parent.name.isdecimal())
+    return sorted(found, key=lambda v: v["number"], reverse=True)
+
+
+def _read(paths: Iterable[Path]) -> list[dict]:
     found = []
-    for path in root().glob("*/project.json"):
+    for path in paths:
         try:
             found.append(read_json(path))
         except OSError, orjson.JSONDecodeError:  # just deleted
             continue
-    return sorted(found, key=lambda p: p["created"], reverse=True)
+    return found
 
 
 def create(name: str, source: dict, status: str = "uploading") -> dict:
@@ -156,7 +175,7 @@ class Work:
         """What was not complete when the server stopped, or was written by an older version."""
         for leftover in root().glob(".deleted-*"):
             clear(leftover)
-        for project in everything():
+        for project in everything(versions=True):
             old = [
                 v for v in project["variants"]
                 if v["status"] == "ready" and v.get("format") != FORMAT
@@ -164,7 +183,7 @@ class Work:
             if old:
                 for variant in old:
                     variant["status"] = "waiting"
-                write(root() / project["id"], project)
+                write(folder(project["id"]), project)
             if project["status"] == "working":
                 self.submit(project["id"], None)
 

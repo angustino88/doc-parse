@@ -5,13 +5,14 @@ apart from a change of the code, so that it does not hide what matters.
 """
 
 import hashlib
+import re
 from bisect import bisect_left
 from collections import Counter
 from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
 
-from app.browse import LONGEST_LINE, about, lines_of
+from app.browse import LONGEST_LINE, SPAN, about, lines_of
 from app.errors import ToolError
 from app.output import Result
 from app.parsing.source import COMMENT_RE
@@ -63,6 +64,72 @@ def file(one: Result, two: Result, id: str, code: bool, context: int, start: int
     }  # fmt: skip
 
 
+def objects(one: Result, two: Result, id: str, x: int, y: int) -> list[dict]:
+    """The code of two objects of one kind, for each array and define that says something of them.
+
+    It is the same if only comments and spaces differ, but the lines show these too.
+    """
+    a, b = _origins(one, id, x), _origins(two, id, y)
+    places = [{path: place for place, path in _by_place(r).items()} for r in (one, two)]
+    found, seen = [], set()
+    for symbol in [*a, *(s for s in b if s not in a)]:
+        at = a.get(symbol), b.get(symbol)
+        if at in seen:
+            continue
+        seen.add(at)
+        texts, keys = [], []
+        for result, origin in zip((one, two), at):
+            texts.append(_entry(lines_of(result.source, origin[0]), *origin) if origin else [])
+            keys.append([key for key in _meaning(texts[-1], origin[0] if origin else "") if key])
+        first = [origin[1] if origin else 1 for origin in at]
+        lines = _aligned(*texts, *texts, True, *first)
+        names = [place.get(origin[0]) if origin else None for place, origin in zip(places, at)]
+        found.append({
+            "symbol": symbol, "same": keys[0] == keys[1],
+            "a": at[0] and {"file": at[0][0], "line": at[0][1]},
+            "b": at[1] and {"file": at[1][0], "line": at[1][1]},
+            "id": names[0] if names[0] == names[1] else None,  # to compare the whole file
+            "lines": [(s, i, j, text[:LONGEST_LINE]) for s, i, j, text in lines],
+        })  # fmt: skip
+    return found
+
+
+def _origins(result: Result, id: str, position: int) -> dict[str, tuple[str, int]]:
+    """File and line of each part of an object, by the array or define that it is from."""
+    table = next((t for t in result.index["tables"] if t["id"] == id), None)
+    if table is None or position >= table["rows"]:
+        raise ToolError("This object is not in the variant.", 404)
+    row = result.rows(id)[position]
+    found = {
+        group["symbol"]: (origin[2], origin[3])
+        for group, origin in zip(table["groups"], row.get("o") or ())
+        if origin and origin[2] and origin[3] > 0
+    }
+    if not found and table["file"] and row["l"] > 0:
+        found[table["symbol"]] = (table["file"], row["l"])
+    return found
+
+
+def _entry(lines: list[str], path: str, first: int) -> list[str]:
+    """The lines from this one on until all brackets or tags that it opens are closed again."""
+    some = lines[first - 1 : first - 1 + SPAN]
+    if path.lower().endswith((".c", ".h")):
+        # Without comments and texts, where a bracket means nothing
+        text = COMMENT_RE.sub(lambda m: "\n" * m[0].count("\n") or " ", "\n".join(some))
+        opens, closes = r"[{(]", r"[})]"
+    elif path.lower().endswith(".arxml") and (tag := re.search(r"<([\w:.-]+)", "".join(some[:1]))):
+        text = "\n".join(some)
+        opens, closes = rf"<{re.escape(tag[1])}(?=[\s>])[^>]*(?<!/)>", rf"</{re.escape(tag[1])}\s*>"
+    else:
+        return some[:1]
+    depth = 0
+    for count, line in enumerate(text.split("\n"), 1):
+        depth += len(re.findall(opens, line)) - len(re.findall(closes, line))
+        if depth <= 0 and line.strip():
+            return some[:count]
+    return some[:1]  # not closed, such as with #if around only one of the brackets
+
+
 def _by_place(result: Result) -> dict[str, str]:
     """Files by their place in the variant or the project, whose folders can have other names."""
     variant, found = result.index["variant"], {}
@@ -110,16 +177,24 @@ def _changed(root: Path, path: str | None) -> int:
 def _compared(one: tuple, two: tuple, code: bool) -> list[Line]:
     texts = [lines_of(Path(root), path) if path else [] for root, path, _ in (one, two)]
     keys = [_meaning(t, path or "") if code else t for t, (_, path, _) in zip(texts, (one, two))]
-    a, b = texts
+    return _aligned(*texts, *keys, not code)
+
+
+def _aligned(
+    a: list[str], b: list[str], keys_a: list[str], keys_b: list[str], empty: bool,
+    first_a: int = 1, first_b: int = 1,
+) -> list[Line]:  # fmt: skip
+    """Both texts in one list. `empty`: a line with an empty key is a change too."""
     found: list[Line] = []
     i = j = 0
-    for at_a, at_b, length in [*matches(*keys), (len(a), len(b), 0)]:
+    for at_a, at_b, length in [*matches(keys_a, keys_b), (len(a), len(b), 0)]:
         # Without comments, a line that has nothing else is no change
-        found += [("-" if keys[0][x] or not code else " ", x + 1, None, a[x])
+        found += [("-" if keys_a[x] or empty else " ", x + first_a, None, a[x])
                   for x in range(i, at_a)]  # fmt: skip
-        found += [("+" if keys[1][y] or not code else " ", None, y + 1, b[y])
+        found += [("+" if keys_b[y] or empty else " ", None, y + first_b, b[y])
                   for y in range(j, at_b)]  # fmt: skip
-        found += [(" ", at_a + n + 1, at_b + n + 1, b[at_b + n]) for n in range(length)]
+        found += [(" ", at_a + n + first_a, at_b + n + first_b, b[at_b + n])
+                  for n in range(length)]  # fmt: skip
         i, j = at_a + length, at_b + length
     return found
 
