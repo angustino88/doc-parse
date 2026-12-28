@@ -26,7 +26,7 @@ Then open <http://localhost:8090>. This is without a login, for one person on th
 [Login](#login). **Try the example** shows the tool with invented data.
 
 The other settings are optional, and `.env.example` describes each of them. Behind a company
-proxy, `HTTPS_PROXY` and `COMPANY_CA_FILE` are for the login and for loading from GitHub.
+proxy, `HTTPS_PROXY` and `COMPANY_CA_FILE` are for the login and for loading from GitHub or Bitbucket.
 
 ## Login
 
@@ -97,11 +97,16 @@ them, for example one for each team. The name of the workspace on the first page
 
 - **A folder.** Choose it or drop it in the page. Only `.c`, `.h`, `.csv`, `.txt` and `.arxml` files are sent.
 - **An archive**: ZIP, TAR, TGZ, TAR.XZ or TAR.BZ2.
-- **A repository on GitHub**: its address, and a branch, tag or commit if it is not the default branch.
+- **A repository on GitHub or Bitbucket Cloud**: its address, and a branch, tag or commit if it is not the default branch.
   A private one needs a token that can read its contents. For GitHub Enterprise, add the server to `GITHUB_HOSTS`.
-  The address can also be the link of a folder, as the browser shows it on GitHub: `https://github.com/owner/name/tree/main/Demo/bsw`.
+  The address can also be the link of a folder, as the browser shows it: `https://github.com/owner/name/tree/main/Demo/bsw`,
+  or `https://bitbucket.org/workspace/name/src/main/Demo/bsw`.
   Only the files that are needed are loaded, so the rest of the repository can be as large as it wants. With a folder,
   these are the files in it, `inc` and `cfg` next to `gen`, and all headers that belong to no other variant.
+  - For Bitbucket, the token is an API token with the scope `read:repository:bitbucket`, or an access token of the
+    repository that can read it. App passwords do not work.
+  - If `GITHUB_HOSTS` is in your `.env` from before, add `"bitbucket.org"` to it. Without it, Bitbucket is refused.
+  - Bitbucket Data Center, on a server of your company, cannot be read. Upload a folder or an archive instead.
 
 **When the files on your PC change**, click **Refresh** at the top of the project. Nothing has to be deleted or
 uploaded again: only the files that are different are sent, and only the variants that use them are read again.
@@ -266,7 +271,7 @@ the login. Reviews from before there was a login have the name that somebody typ
 The page only listens on this PC at first. For more people, use the login, and put it behind a proxy with HTTPS.
 
 Uploaded code stays in the Docker volume `doc-parse_data` until its project is deleted, also the code of earlier
-versions. A token for GitHub is used once, kept only in the memory, and never written to the disk or the log.
+versions. A token for GitHub or Bitbucket is used once, kept only in the memory, and never written to the disk or the log.
 Tokens of Microsoft are not stored either. People, workspaces and sessions are in `doc-parse.db` in the same volume, so a
 backup needs both.
 
@@ -312,7 +317,7 @@ Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` 
 | `export/` | Excel, Word and JSON, and the report of a comparison |
 | `cli.py` | The command line |
 | `intake.py` | Uploads, with their limits |
-| `github.py`, `git.py` | Loads the files that are needed from GitHub, with git |
+| `github.py`, `git.py` | Loads the files that are needed from GitHub or Bitbucket, with git |
 | `projects.py`, `main.py` | Projects and the API |
 | `refresh.py`, `versions.py` | New files for a project, and its versions from before |
 | `sample.py` | The invented example, which the tests use too |

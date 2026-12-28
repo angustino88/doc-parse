@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from ipaddress import ip_address
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -62,13 +63,13 @@ def repository(tmp_path_factory):
 
 @pytest.fixture
 def server(monkeypatch, settings, repository):
-    """That repository instead of GitHub. Returns what was asked for: (address, token)."""
+    """That repository instead of GitHub. Returns what was asked for: (address, user, token)."""
     seen = []
 
     class Local(git.Git):
-        def __init__(self, address, token, work, progress):
-            seen.append((address, token))
-            super().__init__(f"file://{repository[0]}", token, work, progress)
+        def __init__(self, address, token, work, progress, user):
+            seen.append((address, user, token))
+            super().__init__(f"file://{repository[0]}", token, work, progress, user)
 
     monkeypatch.setattr(git, "_PROTOCOL", "file")
     monkeypatch.setattr(github, "Git", Local)
@@ -111,7 +112,7 @@ def test_reads_a_repository_and_keeps_no_token(server, settings, repository):
     done, there = load("https://github.com/owner/name", ref="feature/x", token="very-secret")
     assert done["status"] == "ready", done["error"]
     assert done["source"]["commit"] == repository[1]["feature/x"]
-    assert server == [("https://github.com/owner/name.git", "very-secret")]
+    assert server == [("https://github.com/owner/name.git", "x-access-token", "very-secret")]
     assert there == {*files, "other/large.arxml"}  # no link, and nothing without a use
     path = projects.folder(done["id"]) / "source"
     assert all((path / name).read_bytes() == data for name, data in files.items())
@@ -202,10 +203,77 @@ def test_branches_tags_and_commits(server, repository):
         github.resolve({}, github.repository("owner/name"), "", refs.get)
 
 
+@pytest.mark.parametrize("text, rest", [
+    ("https://bitbucket.org/team/name", ""), ("https://bitbucket.org/team/name/src", ""),
+    ("git clone https://ann@bitbucket.org/team/name.git", ""),
+    ("git@bitbucket.org:team/name.git", ""),
+    ("https://bitbucket.org/team/name/src/main/Demo/bsw/", "main/Demo/bsw"),
+    ("https://bitbucket.org/team/name/src/feature%2Fx/Demo", "feature/x/Demo"),
+    (f"https://bitbucket.org/team/name/src/{'c' * 40}/Demo?at=feature%2Fx", "feature/x/Demo"),
+    (f"https://bitbucket.org/team/name/src/{'c' * 40}/Demo/", f"{'c' * 40}/Demo"),
+    ("https://bitbucket.org/team/name/branch/feature/x", "feature/x"),
+    (f"https://bitbucket.org/team/name/commits/{'c' * 40}", "c" * 40),
+    ("https://bitbucket.org/team/name/pull-requests/1", ""),
+])  # fmt: skip
+def test_addresses_of_bitbucket(text, rest):
+    found = github.repository(text)
+    assert found == github.Repository("bitbucket.org", "team", "name", rest)
+    assert github.repository(found.address) == found  # this is what the project keeps
+
+
+def test_reads_a_folder_from_bitbucket(server, repository):
+    folder = "DemoEcu/bsw/gen/BETA"
+    link = f"https://bitbucket.org/team/name/src/feature/x/{folder}"
+    done, _ = load(link, token="very-secret")
+    assert done["status"] == "ready", done["error"]
+    assert server == [("https://bitbucket.org/team/name.git", "x-token-auth", "very-secret")]
+    assert [v["name"] for v in done["variants"]] == ["BETA", "BETA + b1"]
+    source = done["source"]
+    assert (source["ref"], source["folder"]) == ("feature/x", folder)
+    assert source["commit"] == repository[1]["feature/x"]
+
+
+@pytest.mark.parametrize("address, page, key", [
+    ("owner/name", "https://api.github.com/repos/owner/name/commits/ccccccc", "sha"),
+    ("https://bitbucket.org/team/name",
+     "https://api.bitbucket.org/2.0/repositories/team/name/commit/ccccccc", "hash"),
+])  # fmt: skip
+def test_short_commits(monkeypatch, address, page, key):
+    source, seen, status = github.repository(address), [], 200
+
+    def answer(request):
+        seen.append((str(request.url), request.headers.get("Authorization")))
+        return httpx.Response(status, json={key: "c" * 40})
+
+    monkeypatch.setattr(
+        github, "client",
+        lambda token: httpx.Client(
+            transport=httpx.MockTransport(answer), headers={"Authorization": f"Bearer {token}"}
+        ),
+    )  # fmt: skip
+    assert github._short(source, "ccccccc", "secret") == "c" * 40
+    assert seen == [(page, "Bearer secret")]
+    status = 404
+    assert github._short(source, "ccccccc", "secret") is None
+    status = 429
+    with pytest.raises(ToolError, match=f"{source.service} refused this: too many requests"):
+        github._short(source, "ccccccc", "secret")
+    status = 403
+    meaning = "does not show this commit" if source.in_bitbucket else "too many requests"
+    with pytest.raises(ToolError, match=meaning):
+        github._short(source, "ccccccc", "secret")
+
+
+def test_only_the_servers_of_the_settings(settings, monkeypatch):
+    monkeypatch.setattr(settings, "github_hosts", ["github.com"])
+    with pytest.raises(ToolError, match="Only repositories on github.com"):
+        github.repository("https://bitbucket.org/team/name")
+
+
 def test_a_tag_means_its_commit(server, repository, tmp_path):
     work = tmp_path / "work"
     work.mkdir()
-    refs = github.Git("https://github.com/owner/name", "", work, lambda _size: None).refs()
+    refs = github.Git("https://github.com/owner/name", "", work, lambda _size: None, "").refs()
     assert refs["refs/tags/v1"] == refs["HEAD"] == repository[1]["main"]
 
 
@@ -247,10 +315,10 @@ def web(monkeypatch, settings, tmp_path):
     here.server_close()
 
 
-def refused(address, token, work):
+def refused(address, token, work, user="x-access-token"):
     work.mkdir(exist_ok=True)
     with pytest.raises(git.GitError) as error:
-        git.Git(address, token, work, lambda _size: None).refs()
+        git.Git(address, token, work, lambda _size: None, user).refs()
     shutil.rmtree(work)
     return git.explain(str(error.value), "github.com", token).message
 
@@ -271,6 +339,8 @@ def test_token_and_refusals(web, tmp_path, monkeypatch):
     assert "may not read it" in refused(address, "secret", work)
     assert seen[-1][1] == "Basic eC1hY2Nlc3MtdG9rZW46c2VjcmV0"  # x-access-token:secret
     assert not any("secret" in c or "eC1hY2" in c for c in commands)
+    refused(address, "secret", work, "x-token-auth")
+    assert seen[-1][1] == "Basic eC10b2tlbi1hdXRoOnNlY3JldA=="  # x-token-auth:secret
     answer["status"] = 404
     assert "needs a token" in refused(address, "", work)
     answer["status"] = 429

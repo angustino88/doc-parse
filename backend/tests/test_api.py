@@ -183,9 +183,12 @@ def test_other_pages_are_refused(client):
     assert client.post("/api/v1/projects", json={"name": "a"}, headers=own).status_code == 200
 
 
-def test_the_page_keeps_the_folder_of_a_link(client, monkeypatch):
+@pytest.mark.parametrize("link", [
+    "https://github.com/owner/name/tree/feature/x/DemoEcu/bsw",
+    "https://bitbucket.org/owner/name/src/feature/x/DemoEcu/bsw",
+])  # fmt: skip
+def test_the_page_keeps_the_folder_of_a_link(client, monkeypatch, link):
     kept = []
-    link = "https://github.com/owner/name/tree/feature/x/DemoEcu/bsw"
     monkeypatch.setattr(
         client.app.state.work, "start", lambda id, **_: kept.append(id) or projects.load(id)
     )

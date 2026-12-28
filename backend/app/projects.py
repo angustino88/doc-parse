@@ -321,15 +321,15 @@ def _collect(path: Path, project: dict, token: str, say) -> None:
     if kind == "github":
         clear(path / "source")
         (path / "source").mkdir()
-        say(0.02, "Loading from GitHub")
         repository = github.repository(project["source"]["address"])
+        say(0.02, f"Loading from {repository.service}")
         last = 0
 
         def loaded(size: int) -> None:
             nonlocal last
             if size - last > 5_000_000:
                 last = size
-                say(0.05, f"Loading from GitHub: {size // 1_000_000} MB")
+                say(0.05, f"Loading from {repository.service}: {size // 1_000_000} MB")
             elif not (path / "project.json").exists():
                 raise _Gone  # so that git does not go on
 

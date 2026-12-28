@@ -1,11 +1,11 @@
-"""Loads the source code of a repository from GitHub, or from GitHub Enterprise."""
+"""Loads the source code of a repository from GitHub, GitHub Enterprise or Bitbucket Cloud."""
 
 import re
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import httpx
 
@@ -16,6 +16,7 @@ from app.git import Git, GitError, explain
 from app.intake import Store
 
 _NAME = re.compile(r"[A-Za-z0-9._-]+$")
+_BITBUCKET = "bitbucket.org"
 
 
 @dataclass(frozen=True)
@@ -26,7 +27,29 @@ class Repository:
     rest: str = ""  # after /tree/: a branch and maybe a folder, both can have slashes
 
     @property
+    def in_bitbucket(self) -> bool:
+        return self.host == _BITBUCKET
+
+    @property
+    def service(self) -> str:
+        return "Bitbucket" if self.in_bitbucket else "GitHub"
+
+    @property
+    def user(self) -> str:
+        """The name that git has to send with a token, the same for each kind of token."""
+        return "x-token-auth" if self.in_bitbucket else "x-access-token"
+
+    @property
+    def address(self) -> str:
+        """What `repository` reads as the same again."""
+        tree = "src" if self.in_bitbucket else "tree"
+        rest = f"/{tree}/{self.rest}" if self.rest else ""
+        return f"https://{self.host}/{self.owner}/{self.name}{rest}"
+
+    @property
     def api(self) -> str:
+        if self.in_bitbucket:
+            return f"https://api.bitbucket.org/2.0/repositories/{self.owner}/{self.name}"
         base = "https://api.github.com" if self.host == "github.com" else (
             f"https://{self.host}/api/v3"
         )  # fmt: skip
@@ -34,8 +57,9 @@ class Repository:
 
 
 def repository(address: str) -> Repository:
-    """From https://github.com/owner/name, with /tree/branch/folder behind it or not."""
-    text = address.strip()
+    """From https://github.com/owner/name, with /tree/branch/folder behind it or not. In Bitbucket,
+    this is /src/branch/folder."""
+    text = address.strip().removeprefix("git clone ").strip()  # as Bitbucket copies it
     if match := re.match(r"git@([^:/]+):(.+)$", text):
         text = f"https://{match[1]}/{match[2]}"
     if "://" not in text:
@@ -53,8 +77,14 @@ def repository(address: str) -> Repository:
     owner, name = path[0], path[1].removesuffix(".git")
     if not _NAME.match(owner) or not _NAME.match(name) or name in (".", ".."):
         raise ToolError("This is not the address of a repository.")
-    rest = "/".join(path[3:]) if len(path) > 3 and path[2] in ("tree", "blob", "commit") else ""
-    return Repository(host, owner, name, rest)
+    found = Repository(host, owner, name)
+    pages = ("src", "branch", "commits") if found.in_bitbucket else ("tree", "blob", "commit")
+    if len(path) <= 3 or path[2] not in pages:
+        return found
+    rest = path[3:]
+    if found.in_bitbucket and (branch := parse_qs(parts.query).get("at")):
+        rest[0] = branch[0]  # /src/<commit>/folder?at=feature/x is how it shows a branch
+    return replace(found, rest="/".join(rest))
 
 
 def chosen(address: str, ref: str, folder: str) -> tuple[Repository, str, str]:
@@ -68,7 +98,7 @@ def chosen(address: str, ref: str, folder: str) -> tuple[Repository, str, str]:
         found, folder = link, ""
     folder = folder.strip("/")
     if ref and found.rest and not _starts_with(found.rest, ref):
-        # Only GitHub knows where the branch in the address ends. Without its folder, everything
+        # Only the server knows where the branch in the address ends. Without its folder, everything
         # would be loaded, and nobody would know why.
         if "/" in found.rest and not folder:
             raise ToolError(
@@ -83,7 +113,7 @@ def _starts_with(rest: str, ref: str) -> bool:
 
 
 def client(token: str) -> httpx.Client:
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "doc-parse"}
+    headers = {"Accept": "application/json", "User-Agent": "doc-parse"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     return httpx.Client(headers=headers, timeout=60, verify=tls.context(), follow_redirects=False)
@@ -93,12 +123,19 @@ def _short(source: Repository, commit: str, token: str) -> str | None:
     """The whole number of a commit. Only the API knows it, git takes no short ones."""
     try:
         with client(token) as http:
-            answer = http.get(f"{source.api}/commits/{commit}")
+            page = "commit" if source.in_bitbucket else "commits"
+            answer = http.get(f"{source.api}/{page}/{commit}")
     except httpx.HTTPError as exc:
         raise ToolError(f"{source.host} cannot be reached: {exc}") from None
+    if source.in_bitbucket and answer.status_code in (401, 403):
+        raise ToolError("Bitbucket does not show this commit. Use the whole commit ID.")
     if answer.status_code in (403, 429):
-        raise ToolError("GitHub refused this: too many requests. Use the whole commit ID.")
-    return answer.json()["sha"] if answer.status_code == 200 else None
+        raise ToolError(
+            f"{source.service} refused this: too many requests. Use the whole commit ID."
+        )
+    if answer.status_code != 200:
+        return None
+    return answer.json()["hash" if source.in_bitbucket else "sha"]
 
 
 def resolve(
@@ -139,7 +176,8 @@ def load(
     shutil.rmtree(work, ignore_errors=True)  # from before the server was started again
     work.mkdir()
     try:
-        git = Git(f"https://{source.host}/{source.owner}/{source.name}.git", token, work, progress)
+        address = f"https://{source.host}/{source.owner}/{source.name}.git"
+        git = Git(address, token, work, progress, source.user)
         name, commit, below = resolve(
             git.refs(), source, ref, lambda number: _short(source, number, token)
         )
