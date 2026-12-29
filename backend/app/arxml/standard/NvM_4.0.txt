@@ -1,0 +1,62 @@
+# All containers and attributes of NvM in AUTOSAR 4.0.3. How to read it: see standard.py
+
+NvMCommon < NvM
+    NvMApiConfigClass e(NVM_API_CONFIG_CLASS_1 NVM_API_CONFIG_CLASS_2 NVM_API_CONFIG_CLASS_3)!
+    NvMBswMMultiBlockJobStatusInformation b!
+    NvMCompiledConfigId i!
+    NvMCrcNumOfBytes i!
+    NvMDatasetSelectionBits i!
+    NvMDevErrorDetect b!
+    NvMDrvModeSwitch b!
+    NvMDynamicConfiguration b!
+    NvMJobPrioritization b!
+    NvMMultiBlockCallback s
+    NvMPollingMode b!
+    NvMRepeatMirrorOperations i!
+    NvMSetRamBlockStatusApi b!
+    NvMSizeImmediateJobQueue i
+    NvMSizeStandardJobQueue i!
+    NvMVersionInfoApi b!
+NvMBlockDescriptor < NvM *
+    NvMBlockCrcType e(NVM_CRC16 NVM_CRC32 NVM_CRC8)
+    NvMBlockJobPriority i!
+    NvMBlockManagementType e(NVM_BLOCK_DATASET NVM_BLOCK_NATIVE NVM_BLOCK_REDUNDANT)!
+    NvMBlockUseCrc b!
+    NvMBlockUseSyncMechanism b!
+    NvMBlockWriteProt b!
+    NvMBswMBlockStatusInformation b!
+    NvMCalcRamBlockCrc b
+    NvMInitBlockCallback s
+    NvMMaxNumOfReadRetries i!
+    NvMMaxNumOfWriteRetries i!
+    NvMNvBlockBaseNumber i!
+    NvMNvBlockLength i!
+    NvMNvBlockNum i!
+    NvMNvramBlockIdentifier i!
+    NvMNvramDeviceId i!
+    NvMRamBlockDataAddress t
+    NvMReadRamBlockFromNvCallback s
+    NvMResistantToChangedSw b!
+    NvMRomBlockDataAddress t
+    NvMRomBlockNum i!
+    NvMSelectBlockForReadAll b
+    NvMSelectBlockForWriteAll b
+    NvMSingleBlockCallback s
+    NvMStaticBlockIDCheck b!
+    NvMWriteBlockOnce b!
+    NvMWriteRamBlockToNvCallback s
+    NvMWriteVerification b!
+    NvMWriteVerificationDataSize i!
+?NvMTargetBlockReference < NvMBlockDescriptor
+NvMEaRef < NvMTargetBlockReference
+    NvMNameOfEaBlock r(EaBlockConfiguration)!
+NvMFeeRef < NvMTargetBlockReference
+    NvMNameOfFeeBlock r(FeeBlockConfiguration)!
+NvmDemEventParameterRefs < NvM
+    NVM_E_INTEGRITY_FAILED r(DemEventParameter)
+    NVM_E_LOSS_OF_REDUNDANCY r(DemEventParameter)
+    NVM_E_QUEUE_OVERFLOW r(DemEventParameter)
+    NVM_E_REQ_FAILED r(DemEventParameter)
+    NVM_E_VERIFY_FAILED r(DemEventParameter)
+    NVM_E_WRITE_PROTECTED r(DemEventParameter)
+    NVM_E_WRONG_BLOCK_ID r(DemEventParameter)

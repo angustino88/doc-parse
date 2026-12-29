@@ -1008,6 +1008,15 @@ def _diagnostic_files() -> dict[str, str]:
                 box("DcmDspDidSignal", "Signal", [
                     ("DcmDspDidDataPos", "i 0"), ("DcmDspDidDataRef", f"r {dcm}/Data_{n}")])])
                 for n, id, _size, way in dids),
+            box("DcmDspCommonAuthorization", "Authorization_Extended", [
+                ("DcmDspCommonAuthorizationSessionRef", f"r {dcm}/DcmDspSession/Extended")]),
+            *(box("DcmDspRoutine", f"RID_{n}", [
+                ("DcmDspRoutineIdentifier", f"i {id}"), ("DcmDspRoutineUsePort", "b false"), ("DcmDspRoutineUsed", "b true"),
+                ("DcmDspCommonAuthorizationRef", f"r {dcm}/Authorization_Extended")], [
+                box("DcmDspStartRoutine", "Start", [("DcmDspStartRoutineFnc", f"s Demo_Start_{n}")], [
+                    box("DcmDspStartRoutineOut", "Out", [], [box("DcmDspStartRoutineOutSignal", "Result", [
+                        ("DcmDspRoutineSignalPos", "i 0"), ("DcmDspRoutineSignalLength", "i 8"), ("DcmDspRoutineSignalType", "e UINT8")])])])])
+                for n, id in (("SelfTest", 0x0203), ("EraseMemory", 0xFF00))),
         ]),
     ])]  # fmt: skip
     return {

@@ -50,7 +50,10 @@ export function ArxmlTable({ hub, route, kind }: { hub: Hub; route: Route; kind:
   useEffect(() => { if (data) setTotal(data.total) }, [data])
   useEffect(() => { scroller.current?.scrollTo({ top: 0 }) }, [q, under, only])
 
-  const columns = data?.columns ?? []
+  const [every, setEvery] = useState(false)
+  const possible = data?.columns ?? []
+  const unused = possible.filter((c) => !c.used).length
+  const columns = useMemo(() => possible.filter((c) => c.used || every), [possible, every])
   const files = hub.data.files.filter((f) => f.configuration && (!scope || f.path.startsWith(`${scope}/`))).length
   // From the first rows, and then the same, so that nothing moves while somebody scrolls or changes a value
   const [sample, setSample] = useState<ArxmlRow[]>([])
@@ -87,12 +90,13 @@ export function ArxmlTable({ hub, route, kind }: { hub: Hub; route: Route; kind:
         <div className="tools">
           <SearchField value={q} onChange={(text) => change({ q: text })} label="Filter by name or value" />
           <label className="check"><input type="checkbox" checked={only} onChange={(e) => change({ only: e.target.checked ? '1' : undefined })} />Only changed ones</label>
+          {unused > 0 && <label className="check" title="Those that AUTOSAR has too. Nothing in these files has them yet, so look if your build tool knows them."><input type="checkbox" checked={every} onChange={(e) => setEvery(e.target.checked)} />Also {plural(unused, 'attribute')} not used yet</label>}
           {edit && kind.parent && <button onClick={() => setDialog('new')}>New</button>}
           <Popup open={menu} onClose={() => setMenu(false)} button={<button aria-expanded={menu} onClick={() => setMenu(!menu)}>Excel and CSV</button>}>
             <div className="space-menu" onClick={() => setMenu(false)}>
-              <a download href={arxmlAddress(project.id, 'sheet', { kind: kind.kind, scope })}>Download this table as Excel</a>
-              <a download href={arxmlAddress(project.id, 'sheet', { kind: kind.kind, scope, module: true })}>Download all of {kind.module} as Excel</a>
-              <a download href={arxmlAddress(project.id, 'sheet', { kind: kind.kind, scope, format: 'csv' })}>Download this table as CSV</a>
+              <a download href={arxmlAddress(project.id, 'sheet', { kind: kind.kind, scope, all: every || undefined })}>Download this table as Excel</a>
+              <a download href={arxmlAddress(project.id, 'sheet', { kind: kind.kind, scope, module: true, all: every || undefined })}>Download all of {kind.module} as Excel</a>
+              <a download href={arxmlAddress(project.id, 'sheet', { kind: kind.kind, scope, format: 'csv', all: every || undefined })}>Download this table as CSV</a>
               {edit && <button onClick={() => setDialog('sheet')}>Load a changed file…</button>}
             </div>
           </Popup>
@@ -113,7 +117,7 @@ export function ArxmlTable({ hub, route, kind }: { hub: Hub; route: Route; kind:
               <span role="columnheader" className="index tick">{edit && <input type="checkbox" aria-label="Choose all rows in sight" checked={everything}
                 onChange={() => setChosen(everything ? new Map() : new Map([...loaded.values()].map((r) => [idOf(r), r])))} />}</span>
               <span role="columnheader" className="fixed"><span className="name">Name</span></span>
-              {columns.map((c) => <span key={c.name} role="columnheader" title={`${c.name}${c.type ? `, ${c.type.replace(/^ECUC-|-(PARAM-)?DEF$/g, '').toLowerCase()}` : ''}`}><span className="name">{c.name}</span></span>)}
+              {columns.map((c) => <span key={c.name} role="columnheader" className={c.used ? undefined : 'muted'} title={`${c.name}${c.type ? `, ${c.type.replace(/^ECUC-|-(PARAM-)?DEF$/g, '').toLowerCase()}` : ''}`}><span className="name">{c.name}</span></span>)}
               {files > 1 && <span role="columnheader"><span className="name">File</span></span>}
             </div>
           </div>
@@ -144,7 +148,7 @@ export function ArxmlTable({ hub, route, kind }: { hub: Hub; route: Route; kind:
         {at !== null && <ArxmlDetails key={`${at} ${place}`} hub={hub} path={at} file={place} onClose={() => change({ at: undefined, file: undefined })} />}
       </div>
       {cell && <ValueEditor key={`${idOf(cell.row)} ${cell.column.name}`} hub={hub} cell={cell} onClose={closeCell} />}
-      {dialog === 'set' && <SetDialog hub={hub} rows={rows} columns={columns} onClose={close} />}
+      {dialog === 'set' && <SetDialog hub={hub} rows={rows} columns={possible} onClose={close} />}
       {dialog === 'copy' && rows[0] && <CopyDialog hub={hub} row={rows[0]} action="copy" onClose={close} />}
       {dialog === 'delete' && <DeleteDialog hub={hub} rows={rows} onClose={close} />}
       {dialog === 'new' && <NewDialog hub={hub} kind={kind.kind} parentKind={kind.parent} onClose={close} />}

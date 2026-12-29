@@ -145,6 +145,11 @@ class Document:
             found.setdefault(container.path, []).append(container)
         return found
 
+    @cached_property
+    def used(self) -> set[tuple[str, str]]:
+        """Which containers have which columns."""
+        return {(c.last, v.column) for c in self.containers for v in c.values}
+
     @property
     def modules(self) -> list[Container]:
         return [c for c in self.containers if c.parent is None]
@@ -292,6 +297,7 @@ class Pattern:
     opening: bytes  # <VALUE> or <VALUE-REF DEST="...">
     dest: str
     reference: bool
+    unused: bool = False  # no file has one yet, so it is written as in AUTOSAR
 
 
 def pattern_of(document: Document, value: Value) -> Pattern | None:
@@ -347,16 +353,21 @@ class Changes:
         parts = list(self.parts)
         for number in self.values.keys() | self.inside.keys():
             container = self.document.containers[number]
-            inner = [
-                self.element(e, patterns) if isinstance(e, Fresh) else e
-                for e in self.inside.get(number, [])
-            ]
+            inner = self._elements(self.inside.get(number, ()), patterns)
             parts += self.of(container, self.values.get(number, {}), inner, patterns)
-        away = [self.document.around((c.start, c.end)) for c in self.gone]
+        return splice(self.document.data, self._without(parts, self.gone))
+
+    def _elements(self, new: Iterable[bytes | Fresh], patterns: Patterns) -> list[bytes]:
+        return [self.element(e, patterns) if isinstance(e, Fresh) else e for e in new]
+
+    def _without(
+        self, parts: list[tuple[int, int, bytes]], gone: Iterable[Container]
+    ) -> list[tuple[int, int, bytes]]:
+        away = [self.document.around((c.start, c.end)) for c in gone]
         away = [a for a in away if not any(b != a and b[0] <= a[0] and a[1] <= b[1] for b in away)]
         # A change inside of what is deleted does not matter any more
         parts = [p for p in parts if not any(a <= p[0] < b for a, b in away)]
-        return splice(self.document.data, [*parts, *((a, b, b"") for a, b in dict.fromkeys(away))])
+        return [*parts, *((a, b, b"") for a, b in dict.fromkeys(away))]
 
     def of(
         self, container: Container, values: dict[str, list[str]], inner: list[bytes],
@@ -448,15 +459,20 @@ class Changes:
     def copy(
         self, container: Container, name: str, moved: dict[str, str],
         values: dict[int, dict[str, list[str]]], patterns: Patterns,
-        inner: dict[int, list[Fresh]] | None = None,
+        inner: dict[int, list[bytes | Fresh]] | None = None, without: Iterable[Container] = (),
+        names: dict[int, str] | None = None,
     ) -> bytes:  # fmt: skip
         """The same container with another name. References to a path in `moved`, or to something
         inside of it, go to the new path. `values` are other values, by the number of the
-        container in it, and `inner` are more containers for it."""
+        container in it, `inner` are more containers for it, and `names` other names."""
         document, parts = self.document, [(*container.name_at, document_name(name))]
         for one in container.all():
+            if other := (names or {}).get(one.number):
+                parts.append((*one.name_at, document_name(other)))
+                moved = moved | {one.path: follow(one.path, moved).rpartition("/")[0] + f"/{other}"}
+        for one in container.all():
             other = values.get(one.number, {})
-            new = [self.element(f, patterns) for f in (inner or {}).get(one.number, ())]
+            new = self._elements((inner or {}).get(one.number, ()), patterns)
             parts += self.of(one, other, new, patterns)
             for value in one.values:
                 if value.reference and value.inner and value.column not in other:
@@ -467,6 +483,7 @@ class Changes:
                 at = one.start + match.start(2)
                 parts.append((at, at + len(match[2]), f'"{uuid.uuid4()}"'.encode()))
         start = container.start
+        parts = self._without(parts, without)
         inside = [(a - start, b - start, text) for a, b, text in parts]
         text = splice(document.data[start : container.end], inside)
         # The other lines keep their own indentation, which is already right for a sibling
@@ -528,6 +545,7 @@ class Patterns:
         self.known: dict[str, dict[str, Pattern]] = {}
         self.definitions: dict[str, bytes] = {}
         self.parents: dict[str, str] = {}
+        self.unused: set[str] = set()  # kinds that no file has, but AUTOSAR
         for document in documents:
             for container in document.containers:
                 if not container.kind:

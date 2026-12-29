@@ -152,8 +152,8 @@ under **Notes**.
 Click **ARXML** at the top of a project. It has every container of every module, such as all `ComSignal`, as a table.
 A folder with only ARXML files works too, before there is any code.
 
-This is the same for all modules, such as Com, CanIf, PduR, Dem, FiM, NvM and Dcm. Two ways are for some of them only: the
-**fault list** for Dem and FiM, and the DBC file for the CAN messages.
+This is the same for all modules, such as Com, CanIf, PduR, Dem, FiM, NvM and Dcm. Some ways are for some of them only: the
+**lists** of faults (Dem and FiM), blocks (NvM), DIDs and routines (Dcm), and the DBC file for the CAN messages.
 
 1. **Change** a value with a click, or many at once.
 2. **Save to my PC** writes the changed files into your folder. **Changed here** shows before what is different.
@@ -217,6 +217,34 @@ tool can say if it knows it.
 - An event that is not in the list stays, and also a DTC that no event has any more. Only inhibitions are deleted.
 - A function with an unknown name is a new one, and the page lists them, because it can also be a typing mistake.
 
+**Lists of NvM blocks, DIDs and routines.** They work like the fault list: one table with a row for each block, DID or
+routine, and a column for each attribute, also of the containers that belong to it.
+
+| List | Makes |
+|---|---|
+| **Blocks (NvM)** | `NvMBlockDescriptor`, with its place in Fee or Ea, its callbacks and its ciphering |
+| **DIDs (Dcm)** | `DcmDspDid` with its signals, `DcmDspData`, and `DcmDspDidInfo` with read, write and control |
+| **Routines (Dcm)** | `DcmDspRoutine` with start, stop, result and their signals, and its `DcmDspCommonAuthorization` |
+
+- Only `Name` is needed. A new DID or routine needs its identifier too, as `0xF190`. A new block without a number gets the next
+  free one.
+- A DID with several signals has a row for each, all with the same `Name`. `DcmDspDidSignal` has the name of the signal. With a
+  new name it is one more signal, which needs its `DcmDspDidDataPos` and gets its own `DcmDspData`.
+- Several DIDs can have the same `DcmDspDidInfo`, and several routines the same authorization. If all of them get the same new
+  value, it is changed. If only some do, they get another one, and the page says so.
+- What is new is a copy of one that is there, or of the one in `Like`. If there is none, it is made from what the standard says.
+  Functions, RAM and ROM addresses and the block in Fee or Ea are not copied, because two with the same one would be wrong. The
+  page lists where they are missing.
+- The block in Fee or Ea itself has to be made in its own table. A block that is in Fee cannot move to Ea in the list.
+- If two containers have a column with the same name, it is `Container/Column`, as in the downloaded list.
+- An empty cell leaves the value as it is, and nothing is deleted.
+
+**All attributes of Dcm and NvM.** For these two, the tool knows all containers and attributes of AUTOSAR 4.0.3, 4.2.2 and
+R22-11, also outside of the lists: sessions, security, services, protocols, PIDs, or `NvMCommon`. In a table, tick **Also
+attributes not used yet**. That is also for its Excel and CSV files. A container that is not there yet is under **Add a
+container** of the one that it belongs in. If your files are of 4.0, only what 4.0.3 has is offered. References with several
+parts, such as `DcmSwcModeRef`, can only be set in your AUTOSAR editor.
+
 **Numbers that are there twice**, such as the ID of a copied event, a DTC code or a DID, are listed under **Overview**, and the
 page says so right after a change. Not reported are two variants, DTCs in two fault memories, and IDs that the build tool gives
 itself (`IS-AUTO-VALUE`).
@@ -235,7 +263,7 @@ you choose in it.
 
 **What it does not know:** the definitions of the parameters (ECUC ParamDef) are not read. The type and the possible values come
 from the files, so a value outside its range is only found by your build tool, and a parameter that no container has yet
-cannot be added here. IDs that have to be without gaps are up to you, for example after an event was deleted.
+cannot be added here. Only for events, DTCs, Dcm and NvM, the attributes of the standard are known too. IDs that have to be without gaps are up to you, for example after an event was deleted.
 
 ## What comes out
 

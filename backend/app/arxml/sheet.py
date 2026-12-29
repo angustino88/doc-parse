@@ -21,7 +21,7 @@ from openpyxl import load_workbook
 from app.arxml.document import Container, Fresh
 from app.arxml.draft import Draft
 from app.arxml.edits import Edit
-from app.arxml.rows import columns, of_kind, values_of
+from app.arxml.rows import of_kind, table, values_of
 from app.errors import ToolError
 
 FIXED = ("Name", "Parent", "File")
@@ -39,7 +39,7 @@ OLDER = (
 Rows = Iterable[tuple[int, dict[str, str]]]  # the number of the row, and its texts by column
 
 
-def write_excel(draft: Draft, scope: str, kinds: list[str], path: Path) -> None:
+def write_excel(draft: Draft, scope: str, kinds: list[str], path: Path, all: bool) -> None:
     documents = draft.documents(scope)
     # Everything is a text, because Excel would make 1 of 01, and TRUE of true
     with xlsxwriter.Workbook(path, {"strings_to_numbers": False}) as book:
@@ -49,8 +49,8 @@ def write_excel(draft: Draft, scope: str, kinds: list[str], path: Path) -> None:
         cell = book.add_format({"num_format": "@", "valign": "top", "text_wrap": True})
         about, used = [("scope", scope), ("print", draft.print)], {_ABOUT}
         for kind in kinds:
-            rows = of_kind(documents, kind)
-            names = [*FIXED, *(c["name"] for c in columns(rows))]
+            rows, columns = table(documents, kind, all)
+            names = [*FIXED, *(c["name"] for c in columns)]
             title = _title(kind.rpartition("/")[2], used)
             about.append((title, kind))
             sheet = book.add_worksheet(title)
@@ -73,9 +73,9 @@ def write_excel(draft: Draft, scope: str, kinds: list[str], path: Path) -> None:
         sheet.hide()
 
 
-def write_csv(draft: Draft, scope: str, kind: str, path: Path) -> None:
-    rows = of_kind(draft.documents(scope), kind)
-    names = [*FIXED, *(c["name"] for c in columns(rows))]
+def write_csv(draft: Draft, scope: str, kind: str, path: Path, all: bool) -> None:
+    rows, columns = table(draft.documents(scope), kind, all)
+    names = [*FIXED, *(c["name"] for c in columns)]
     with path.open("w", encoding="utf-8-sig", newline="") as file:
         out = csv.writer(file)
         out.writerow(names)

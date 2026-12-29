@@ -88,7 +88,8 @@ export function SetDialog({ hub, rows, columns, onClose }: { hub: Hub; rows: Arx
     <Dialog title={`Set a value in ${plural(rows.length, 'container')}`} onClose={onClose}>
       <Notes notes={notes}>
         <label className="name-form">Which one
-          <select autoFocus value={name} onChange={(e) => { setName(e.target.value); setText('') }}><option value="">Choose a parameter</option>{columns.map((c) => <option key={c.name}>{c.name}</option>)}</select>
+          <select autoFocus value={name} onChange={(e) => { setName(e.target.value); setText('') }}><option value="">Choose a parameter</option>{columns.filter((c) => c.used).map((c) => <option key={c.name}>{c.name}</option>)}
+            {columns.some((c) => !c.used) && <optgroup label="Not used yet">{columns.filter((c) => !c.used).map((c) => <option key={c.name}>{c.name}</option>)}</optgroup>}</select>
         </label>
         {column && (
           <div className="value-body">

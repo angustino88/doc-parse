@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable
 
+from app.arxml import standard
 from app.arxml.document import (
     CONTAINER,
     MODULE,
@@ -39,11 +40,14 @@ class Edit:
         # What is learned from the other files too, but those of this folder come first
         others = draft.documents() if scope else {}
         self.patterns = Patterns([*self.documents.values(), *others.values()])
+        standard.teach(self.patterns, self.documents.values())
         self.changes: dict[str, Changes] = {}
         self.notes: list[str] = []
         self.taken: set[str] = set()  # paths of new containers
         self.fresh: dict[str, Fresh] = {}  # those of them that are no copies
         self.missing: dict[tuple[str, str], None] = {}  # columns, and what they refer to
+        self.unused: dict[str, None] = {}  # what no file had before, but AUTOSAR has it
+        self.numbers: dict[str, int] = {}  # for names with a number
         self._references: dict[str, list[tuple[str, tuple[int, int]]]] | None = None
 
     def of(self, file: str) -> Changes:
@@ -83,6 +87,8 @@ class Edit:
     def check(self, kind: str, column: str, texts: list[str]) -> None:
         """What is surely wrong is refused. What is only unusual gets a note."""
         pattern = self.patterns.find(kind, column)
+        if pattern.unused and texts:
+            self.unused[column] = None
         for text in texts:
             wrong = ""
             if pattern.reference:
@@ -129,10 +135,28 @@ class Edit:
         """The path of a new name, if nothing else has it."""
         document_name(name)
         path = f"{parent}/{name}"
-        if path in self.taken or self.at(path):
+        if self._taken(path):
             raise ToolError(f"There already is a “{name}” in {parent}.")
         self.taken.add(path)
         return path
+
+    def numbered(self, parent: str, name: str, old: str = "") -> str:
+        """The path of a new one with this name, or with a number too if it is taken already.
+        `old` is the name of the one that it is like."""
+        if name != old and not self._taken(f"{parent}/{name}"):
+            return self.free(parent, name)
+        stem, line = name, "_"
+        if name == old and (match := re.fullmatch(r"(.*?)(_?)\d+", name)):
+            stem, line = match.groups()
+        key = f"{parent}/{stem}{line}"
+        count = self.numbers.get(key, 1)
+        while self._taken(f"{key}{count}"):
+            count += 1
+        self.numbers[key] = count + 1
+        return self.free(parent, f"{stem}{line}{count}")
+
+    def _taken(self, path: str) -> bool:
+        return path in self.taken or bool(self.at(path))
 
     def references(self) -> dict[str, list[tuple[str, tuple[int, int]]]]:
         """All paths that something in the files refers to, also outside of the ECUC values."""
@@ -203,6 +227,8 @@ class Edit:
         if kind not in self.patterns.children(parent.kind):
             raise ToolError("Such a container is not known here.", 404)
         path = self.free(parent.path, name)
+        if kind in self.patterns.unused:
+            self.unused[kind.rpartition("/")[2]] = None
         for column, texts in values.items():
             self.check(kind, column, texts)
         fresh = self.fresh[path] = Fresh(file, path, kind, values)
@@ -237,6 +263,12 @@ class Edit:
             if path not in self.taken:
                 self.notes.append(f"{column}: there is no “{path}” in these files.")
         self.missing.clear()
+        if self.unused:
+            self.notes.append(
+                "In none of these files yet, so it is written as in AUTOSAR. Look if your build "
+                f"tool knows it: {', '.join(self.unused)}."
+            )
+        self.unused.clear()
         found = {}
         for file, changes in self.changes.items():
             data = changes.result(self.patterns)

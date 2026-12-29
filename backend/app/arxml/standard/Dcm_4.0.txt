@@ -1,0 +1,275 @@
+# All containers and attributes of Dcm in AUTOSAR 4.0.3. How to read it: see standard.py
+
+DcmConfigSet < Dcm
+DcmDsd < DcmConfigSet
+DcmDsdServiceTable < DcmDsd *
+    DcmDsdSidTabId i!
+DcmDsdService < DcmDsdServiceTable *
+    DcmDsdSidTabFnc s
+    DcmDsdSidTabServiceId i!
+    DcmDsdSidTabSubfuncAvail b!
+    DcmDsdSidTabModeRuleRef r(DcmModeRule)
+    DcmDsdSidTabSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDsdSidTabSessionLevelRef r(DcmDspSessionRow)*
+DcmDsdSubService < DcmDsdService *
+    DcmDsdSubServiceFnc s
+    DcmDsdSubServiceId i!
+    DcmDsdSubServiceModeRuleRef r(DcmModeRule)
+    DcmDsdSubServiceSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDsdSubServiceSessionLevelRef r(DcmDspSessionRow)*
+DcmDsl < DcmConfigSet
+DcmDslBuffer < DcmDsl *
+    DcmDslBufferSize i!
+DcmDslCallbackDCMRequestService < DcmDsl *
+DcmDslDiagResp < DcmDsl
+    DcmDslDiagRespMaxNumRespPend i!
+    DcmDslDiagRespOnSecondDeclinedRequest b!
+DcmDslProtocol < DcmDsl
+DcmDslProtocolRow < DcmDslProtocol *
+    DcmDslProtocolEndiannessConvEnabled b!
+    DcmDslProtocolID e(DCM_OBD_ON_CAN DCM_OBD_ON_FLEXRAY DCM_OBD_ON_IP DCM_PERIODICTRANS_ON_IP DCM_PERIODIC_ON_CAN DCM_PERIODIC_ON_FLEXRAY DCM_ROE_ON_CAN DCM_ROE_ON_FLEXRAY DCM_ROE_ON_IP DCM_SUPPLIER_1 DCM_SUPPLIER_10 DCM_SUPPLIER_11 DCM_SUPPLIER_12 DCM_SUPPLIER_13 DCM_SUPPLIER_14 DCM_SUPPLIER_15 DCM_SUPPLIER_2 DCM_SUPPLIER_3 DCM_SUPPLIER_4 DCM_SUPPLIER_5 DCM_SUPPLIER_6 DCM_SUPPLIER_7 DCM_SUPPLIER_8 DCM_SUPPLIER_9 DCM_UDS_ON_CAN DCM_UDS_ON_FLEXRAY DCM_UDS_ON_IP)!
+    DcmDslProtocolIsParallelExecutab b!
+    DcmDslProtocolPreemptTimeout f!
+    DcmDslProtocolPriority i!
+    DcmDslProtocolTransType e(TYPE1 TYPE2)
+    DcmSendRespPendOnTransToBoot b!
+    DcmTimStrP2ServerAdjust f!
+    DcmTimStrP2StarServerAdjust f!
+    DcmDslProtocolRxBufferID r(DcmDslBuffer)!
+    DcmDslProtocolSIDTable r(DcmDsdServiceTable)!
+    DcmDslProtocolSessionRef r(DcmDspSession)
+    DcmDslProtocolTxBufferID r(DcmDslBuffer)!
+?DcmDslConnection < DcmDslProtocolRow *
+DcmDslMainConnection < DcmDslConnection
+    DcmDslProtocolRxTesterSourceAddr i!
+    DcmDslPeriodicTranmissionConRef r(DcmDslPeriodicTransmission)
+    DcmDslROEConnectionRef r(DcmDslResponseOnEvent)
+DcmDslProtocolRx < DcmDslMainConnection *
+    DcmDslProtocolRxAddrType e(DCM_FUNCTIONAL_TYPE DCM_PHYSICAL_TYPE)!
+    DcmDslProtocolRxChannelId i!
+    DcmDslProtocolRxPduId i!
+    DcmDslProtocolRxComMChannelRef r(ComMChannel)!
+    DcmDslProtocolRxPduRef r(Pdu)!
+DcmDslProtocolTx < DcmDslMainConnection
+    DcmDslTxConfirmationPduId i!
+    DcmDslProtocolTxPduRef r(Pdu)!
+DcmDslPeriodicTransmission < DcmDslConnection
+DcmDslPeriodicConnection < DcmDslPeriodicTransmission *
+    DcmDslPeriodicTxConfirmationPduId i!
+    DcmDslPeriodicTxPduRef r(Pdu)!
+DcmDslResponseOnEvent < DcmDslConnection
+    DcmDslRoeTxConfirmationPduId i
+    DcmDslRoeTxPduRef r(Pdu)
+DcmDslServiceRequestManufacturerNotification < DcmDsl *
+DcmDslServiceRequestSupplierNotification < DcmDsl *
+DcmDsp < DcmConfigSet
+    DcmDspMaxDidToRead i
+    DcmDspPowerDownTime i
+DcmDspComControl < DcmDsp
+DcmDspComControlAllChannel < DcmDspComControl *
+    DcmDspAllComMChannelRef r(ComMChannel)!
+DcmDspComControlSetting < DcmDspComControl
+    DcmDspComControlCommunicationReEnableModeRuleRef r(DcmModeRule)
+DcmDspComControlSpecificChannel < DcmDspComControl *
+    DcmDspSubnetNumber i!
+    DcmDspSpecificComMChannelRef r(ComMChannel)!
+DcmDspDid < DcmDsp *
+    DcmDspDidIdentifier i!
+    DcmDspDidRoeQueueEnabled b
+    DcmDspDidUsed b!
+    DcmDspDidInfoRef r(DcmDspDidInfo)!
+    DcmDspDidRef r(DcmDspDid)*
+DcmDspDidExtRoe < DcmDspDid
+    DcmDspDidRoeActivateFnc s
+    DcmDspDidRoeEventId i!
+DcmDspDidSignal < DcmDspDid *
+    DcmDspDidDataPos i!
+    DcmDspDidDataRef r(DcmDspData)!
+DcmDspDidRange < DcmDsp *
+    DcmDspDidRangeHasGaps b!
+    DcmDspDidRangeIdentifierLowerLimit i!
+    DcmDspDidRangeIdentifierUpperLimit i!
+    DcmDspDidRangeIsDidAvailableFnc s
+    DcmDspDidRangeMaxDataLength i!
+    DcmDspDidRangeReadDidFnc s
+    DcmDspDidRangeUsePort b!
+    DcmDspDidRangeWriteDidFnc s
+    DcmDspDidRangeInfoRef r(DcmDspDidInfo)!
+DcmDspControlDTCSetting < DcmDsp
+    DcmDspControlDTCSettingReEnableModeRuleRef r(DcmModeRule)
+DcmDspData < DcmDsp *
+    DcmDspDataConditionCheckReadFnc s
+    DcmDspDataEcuSignal s
+    DcmDspDataFreezeCurrentStateFnc s
+    DcmDspDataGetScalingInfoFnc s
+    DcmDspDataReadDataLengthFnc s
+    DcmDspDataReadEcuSignal s
+    DcmDspDataReadFnc s
+    DcmDspDataResetToDefaultFnc s
+    DcmDspDataReturnControlToEcuFnc s
+    DcmDspDataShortTermAdjustmentFnc s
+    DcmDspDataSize i!
+    DcmDspDataType e(BOOLEAN SINT16 SINT32 SINT8 UINT16 UINT32 UINT8)
+    DcmDspDataUsePort e(USE_BLOCK_ID USE_DATA_ASYNCH_CLIENT_SERVER USE_DATA_ASYNCH_FNC USE_DATA_SENDER_RECEIVER USE_DATA_SYNCH_CLIENT_SERVER USE_DATA_SYNCH_FNC USE_ECU_SIGNAL)!
+    DcmDspDataWriteFnc s
+    DcmDspDataBlockIdRef r(NvMBlockDescriptor)
+    DcmDspDataInfoRef r(DcmDspDataInfo)!
+DcmDspDataInfo < DcmDsp *
+    DcmDspDataFixedLength b!
+    DcmDspDataScalingInfoSize i
+DcmDspDidInfo < DcmDsp *
+    DcmDspDidDynamicallyDefined b!
+DcmDspDidAccess < DcmDspDidInfo
+DcmDspDidControl < DcmDspDidAccess
+    DcmDspDidFreezeCurrentState b
+    DcmDspDidResetToDefault b
+    DcmDspDidReturnControlToEcu b
+    DcmDspDidShortTermAdjustment b
+    DcmDspDidControlModeRuleRef r(DcmModeRule)
+    DcmDspDidControlSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDspDidControlSessionRef r(DcmDspSessionRow)*
+DcmDspDidRead < DcmDspDidAccess
+    DcmDspDidReadModeRuleRef r(DcmModeRule)
+    DcmDspDidReadSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDspDidReadSessionRef r(DcmDspSessionRow)*
+DcmDspDidWrite < DcmDspDidAccess
+    DcmDspDidWriteModeRuleRef r(DcmModeRule)
+    DcmDspDidWriteSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDspDidWriteSessionRef r(DcmDspSessionRow)*
+DcmDspMemory < DcmDsp
+    DcmDspUseMemoryId b!
+DcmDspMemoryIdInfo < DcmDspMemory *
+    DcmDspMemoryIdValue i
+DcmDspReadMemoryRangeInfo < DcmDspMemoryIdInfo *
+    DcmDspReadMemoryRangeHigh i!
+    DcmDspReadMemoryRangeLow i!
+    DcmDspReadMemoryRangeModeRuleRef r(DcmModeRule)
+    DcmDspReadMemoryRangeSecurityLevelRef r(DcmDspSecurityRow)*
+DcmDspWriteMemoryRangeInfo < DcmDspMemoryIdInfo *
+    DcmDspWriteMemoryRangeHigh i!
+    DcmDspWriteMemoryRangeLow i!
+    DcmDspWriteMemoryRangeModeRuleRef r(DcmModeRule)
+    DcmDspWriteMemoryRangeSecurityLevelRef r(DcmDspSecurityRow)*
+DcmDspPid < DcmDsp *
+    DcmDspPidIdentifier i!
+    DcmDspPidService e(DCM_SERVICE_01 DCM_SERVICE_01_02 DCM_SERVICE_02)!
+    DcmDspPidSize i!
+    DcmDspPidUsed b!
+DcmDspPidSupportInfo < DcmDspPid *
+    DcmDspPidSupportInfoLen i!
+    DcmDspPidSupportInfoPos i!
+DcmDspPidData < DcmDspPid *
+    DcmDspPidDataPos i!
+    DcmDspPidDataSize i!
+DcmDspPidService01 < DcmDspPidData
+    DcmDspPidDataReadFnc s
+    DcmDspPidDataUsePort e(USE_DATA_SENDER_RECEIVER USE_DATA_SYNCH_CLIENT_SERVER USE_DATA_SYNCH_FNC)!
+DcmDspPidService02 < DcmDspPidData
+    DcmDspPidDataDemRef r(DemPidDataElement)
+DcmDspPidDataSupportInfo < DcmDspPidData
+    DcmDspPidDataSupportInfoBit i!
+    DcmDspPidDataSupportInfoRef r(DcmDspPidSupportInfo)!
+DcmDspRequestControl < DcmDsp *
+    DcmDspRequestControlInBufferSize i!
+    DcmDspRequestControlOutBufferSize i!
+    DcmDspRequestControlTestId i!
+DcmDspRoe < DcmDsp
+    DcmDspRoeBufSize i
+    DcmDspRoeInitFnc s
+    DcmDspRoeInitOnDSC b!
+    DcmDspRoeInterMessageTime f!
+    DcmDspRoeMaxEventLength i
+    DcmDspRoeMaxNumberOfRetry i!
+    DcmDspRoeMaxQueueLength i
+    DcmDspRoeQueueEnabled b!
+    DcmDspRoeStopFnc s
+DcmDspRoutine < DcmDsp *
+    DcmDspRequestResultsRoutineFnc s
+    DcmDspRequestResultsRoutineSupported b!
+    DcmDspRoutineFixedLength b!
+    DcmDspRoutineIdentifier i!
+    DcmDspRoutineUsePort b!
+    DcmDspRoutineUsed b!
+    DcmDspStartRoutineFnc s
+    DcmDspStopRoutineFnc s
+    DcmDspStopRoutineSupported b!
+    DcmDspRoutineInfoRef r(DcmDspRoutineInfo)!
+DcmDspRoutineInfo < DcmDsp *
+DcmDspRoutineAuthorization < DcmDspRoutineInfo
+    DcmDspRoutineModeRuleRef r(DcmModeRule)
+    DcmDspRoutineSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDspRoutineSessionRef r(DcmDspSessionRow)*
+DcmDspRoutineRequestResOut < DcmDspRoutineInfo
+DcmDspRoutineRequestResOutSignal < DcmDspRoutineRequestResOut *
+    DcmDspRoutineSignalLength i!
+    DcmDspRoutineSignalPos i!
+    DcmDspRoutineSignalType e(BOOLEAN SINT16 SINT32 SINT8 UINT16 UINT32 UINT8 VARIABLE_LENGTH)!
+DcmDspRoutineStopIn < DcmDspRoutineInfo
+DcmDspRoutineStopInSignal < DcmDspRoutineStopIn *
+    DcmDspRoutineSignalLength i!
+    DcmDspRoutineSignalPos i!
+    DcmDspRoutineSignalType e(BOOLEAN SINT16 SINT32 SINT8 UINT16 UINT32 UINT8 VARIABLE_LENGTH)!
+DcmDspRoutineStopOut < DcmDspRoutineInfo
+DcmDspRoutineStopOutSignal < DcmDspRoutineStopOut *
+    DcmDspRoutineSignalLength i!
+    DcmDspRoutineSignalPos i!
+    DcmDspRoutineSignalType e(BOOLEAN SINT16 SINT32 SINT8 UINT16 UINT32 UINT8 VARIABLE_LENGTH)!
+DcmDspStartRoutineIn < DcmDspRoutineInfo
+DcmDspStartRoutineInSignal < DcmDspStartRoutineIn *
+    DcmDspRoutineSignalLength i!
+    DcmDspRoutineSignalPos i!
+    DcmDspRoutineSignalType e(BOOLEAN SINT16 SINT32 SINT8 UINT16 UINT32 UINT8 VARIABLE_LENGTH)!
+DcmDspStartRoutineOut < DcmDspRoutineInfo
+DcmDspStartRoutineOutSignal < DcmDspStartRoutineOut *
+    DcmDspRoutineSignalLength i!
+    DcmDspRoutineSignalPos i!
+    DcmDspRoutineSignalType e(BOOLEAN SINT16 SINT32 SINT8 UINT16 UINT32 UINT8 VARIABLE_LENGTH)!
+DcmDspSecurity < DcmDsp
+DcmDspSecurityRow < DcmDspSecurity *
+    DcmDspSecurityADRSize i
+    DcmDspSecurityDelayTime f!
+    DcmDspSecurityDelayTimeOnBoot f!
+    DcmDspSecurityKeySize i!
+    DcmDspSecurityLevel i!
+    DcmDspSecurityNumAttDelay i!
+    DcmDspSecuritySeedSize i!
+DcmDspSession < DcmDsp *
+DcmDspSessionRow < DcmDspSession *
+    DcmDspSessionForBoot e(DCM_NO_BOOT DCM_OEM_BOOT DCM_SYS_BOOT)!
+    DcmDspSessionLevel i!
+    DcmDspSessionP2ServerMax f!
+    DcmDspSessionP2StarServerMax f!
+DcmDspTestResultByObdmid < DcmDsp
+DcmDspTestResultObdmidTid < DcmDspTestResultByObdmid *
+    DcmDspTestResultObdmid i!
+DcmDspTestResultObdmidTids < DcmDspTestResultObdmidTid *
+    DcmDspTestResultObdmidTidUaSid i!
+    DcmDspTestResultObdmidTidRef r(DcmDspTestResultTid)!*
+DcmDspTestResultTid < DcmDspTestResultByObdmid *
+    DcmDspTestResultTestId i!
+DcmDspVehInfo < DcmDsp *
+    DcmDspVehInfoInfoType i!
+DcmDspVehInfoData < DcmDspVehInfo *
+    DcmDspVehInfoDataOrder i!
+    DcmDspVehInfoDataReadFnc s
+    DcmDspVehInfoDataSize i!
+    DcmDspVehInfoDataUsePort b!
+DcmGeneral < DcmConfigSet
+    DcmDevErrorDetect b!
+    DcmRequestManufacturerNotificationEnabled b!
+    DcmRequestSupplierNotificationEnabled b!
+    DcmRespondAllRequest b!
+    DcmTaskTime f!
+    DcmVersionInfoApi b!
+DcmPageBufferCfg < DcmConfigSet
+    DcmPagedBufferEnabled b!
+    DcmPagedBufferTimeout f
+DcmProcessingConditions < DcmConfigSet
+DcmModeCondition < DcmProcessingConditions *
+    DcmConditionType e(DCM_EQUALS DCM_EQUALS_NOT)!
+    DcmBswModeRef -
+    DcmSwcModeRef -
+DcmModeRule < DcmProcessingConditions *
+    DcmLogicalOperator e(DCM_AND DCM_OR)
+    DcmModeRuleNrcValue i
+    DcmArgumentRef c(DcmModeCondition DcmModeRule)!*

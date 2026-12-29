@@ -1,0 +1,516 @@
+# All containers and attributes of Dcm in AUTOSAR 4.2.2 and R22-11. How to read it: see standard.py
+
+DcmConfigSet < Dcm
+DcmDsd < DcmConfigSet
+    DcmDsdRequestManufacturerNotificationEnabled b! 4.2
+    DcmDsdRequestSupplierNotificationEnabled b! 4.2
+DcmDsdServiceRequestManufacturerNotification < DcmDsd *
+DcmDsdServiceRequestSupplierNotification < DcmDsd *
+DcmDsdServiceTable < DcmDsd *
+    DcmDsdSidTabId i!
+DcmDsdService < DcmDsdServiceTable *
+    DcmDsdServiceUsed b!
+    DcmDsdSidTabFnc s
+    DcmDsdSidTabServiceId i!
+    DcmDsdSidTabSubfuncAvail b!
+    DcmDsdSidTabModeRuleRef r(DcmModeRule)
+    DcmDsdSidTabSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDsdSidTabSessionLevelRef r(DcmDspSessionRow)*
+    DcmDsdServiceRoleRef r(DcmDspAuthenticationRow)* R22-11
+DcmDsdSubService < DcmDsdService *
+    DcmDsdSubServiceFnc s
+    DcmDsdSubServiceId i!
+    DcmDsdSubServiceUsed b!
+    DcmDsdSubServiceModeRuleRef r(DcmModeRule)
+    DcmDsdSubServiceSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDsdSubServiceSessionLevelRef r(DcmDspSessionRow)*
+    DcmDsdSubServiceRoleRef r(DcmDspAuthenticationRow)* R22-11
+DcmDsl < DcmConfigSet
+DcmDslBuffer < DcmDsl *
+    DcmDslBufferSize i!
+DcmDslCallbackDCMRequestService < DcmDsl *
+DcmDslDiagResp < DcmDsl
+    DcmDslDiagRespMaxNumRespPend i
+    DcmDslDiagRespOnSecondDeclinedRequest b!
+DcmDslProtocol < DcmDsl
+DcmDslProtocolRow < DcmDslProtocol *
+    DcmDslProtocolID e(DCM_OBD_ON_CAN DCM_OBD_ON_FLEXRAY DCM_OBD_ON_IP DCM_PERIODICTRANS_ON_CAN DCM_PERIODICTRANS_ON_FLEXRAY DCM_PERIODICTRANS_ON_IP DCM_ROE_ON_CAN DCM_ROE_ON_FLEXRAY DCM_ROE_ON_IP DCM_SUPPLIER_1 DCM_SUPPLIER_10 DCM_SUPPLIER_11 DCM_SUPPLIER_12 DCM_SUPPLIER_13 DCM_SUPPLIER_14 DCM_SUPPLIER_15 DCM_SUPPLIER_2 DCM_SUPPLIER_3 DCM_SUPPLIER_4 DCM_SUPPLIER_5 DCM_SUPPLIER_6 DCM_SUPPLIER_7 DCM_SUPPLIER_8 DCM_SUPPLIER_9 DCM_UDS_ON_CAN DCM_UDS_ON_FLEXRAY DCM_UDS_ON_IP)! 4.2
+    DcmDslProtocolMaximumResponseSize i
+    DcmDslProtocolPreemptTimeout f! 4.2
+    DcmDslProtocolPriority i!
+    DcmDslProtocolRowUsed b!
+    DcmDslProtocolTransType e(TYPE1 TYPE2)
+    DcmSendRespPendOnTransToBoot b! 4.2
+    DcmTimStrP2ServerAdjust f!
+    DcmTimStrP2StarServerAdjust f!
+    DcmDslProtocolRxBufferRef r(DcmDslBuffer)!
+    DcmDslProtocolSIDTable r(DcmDsdServiceTable)!
+    DcmDslProtocolTxBufferRef r(DcmDslBuffer)!
+    DcmDslProtocolType e(DCM_OBD_ON_CAN DCM_OBD_ON_FLEXRAY DCM_OBD_ON_IP DCM_PERIODICTRANS_ON_CAN DCM_PERIODICTRANS_ON_FLEXRAY DCM_PERIODICTRANS_ON_IP DCM_ROE_ON_CAN DCM_ROE_ON_FLEXRAY DCM_ROE_ON_IP DCM_SUPPLIER_1 DCM_SUPPLIER_10 DCM_SUPPLIER_11 DCM_SUPPLIER_12 DCM_SUPPLIER_13 DCM_SUPPLIER_14 DCM_SUPPLIER_15 DCM_SUPPLIER_2 DCM_SUPPLIER_3 DCM_SUPPLIER_4 DCM_SUPPLIER_5 DCM_SUPPLIER_6 DCM_SUPPLIER_7 DCM_SUPPLIER_8 DCM_SUPPLIER_9 DCM_UDS_ON_CAN DCM_UDS_ON_FLEXRAY DCM_UDS_ON_IP DCM_UDS_ON_LIN)! R22-11
+    DcmDspProtocolEcuAddr i R22-11
+    DcmSendRespPendOnRestart b! R22-11
+    DcmDemClientRef r(DemClient)! R22-11
+?DcmDslConnection < DcmDslProtocolRow *
+DcmDslMainConnection < DcmDslConnection
+    DcmDslProtocolRxTesterSourceAddr i
+    DcmDslPeriodicTransmissionConRef r(DcmDslPeriodicTransmission)
+    DcmDslProtocolComMChannelRef y(ComMChannel)!
+    DcmDslROEConnectionRef r(DcmDslResponseOnEvent) 4.2
+    DcmDslProtocolRxConnectionId i! R22-11
+DcmDslProtocolRx < DcmDslMainConnection *
+    DcmDslProtocolRxAddrType e(DCM_FUNCTIONAL_TYPE DCM_PHYSICAL_TYPE)!
+    DcmDslProtocolRxPduId i!
+    DcmDslProtocolRxPduRef r(Pdu)!
+DcmDslProtocolTx < DcmDslMainConnection
+    DcmDslTxConfirmationPduId i!
+    DcmDslProtocolTxPduRef r(Pdu)!
+DcmDslPeriodicTransmission < DcmDslConnection
+DcmDslPeriodicConnection < DcmDslPeriodicTransmission *
+    DcmDslPeriodicTxConfirmationPduId i!
+    DcmDslPeriodicTxPduRef r(Pdu)!
+DcmDslResponseOnEvent < DcmDslConnection | 4.2
+    DcmDslRoeTxConfirmationPduId i
+    DcmDslRoeTxPduRef r(Pdu)
+DcmDsp < DcmConfigSet
+    DcmDspDDDIDcheckPerSourceDID b
+    DcmDspDataDefaultEndianness e(BIG_ENDIAN LITTLE_ENDIAN OPAQUE)!
+    DcmDspEnableObdMirror b!
+    DcmDspMaxDidToRead i
+    DcmDspMaxPeriodicDidToRead i
+    DcmDspPowerDownTime i
+    DcmResponseToEcuReset e(AFTER_RESET BEFORE_RESET)! 4.2
+DcmDspComControl < DcmDsp
+DcmDspCommonAuthorization < DcmDsp *
+    DcmDspCommonAuthorizationModeRuleRef r(DcmModeRule)
+    DcmDspCommonAuthorizationSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDspCommonAuthorizationSessionRef r(DcmDspSessionRow)*
+DcmDspComControlAllChannel < DcmDspComControl *
+    DcmDspComControlAllChannelUsed b!
+    DcmDspAllComMChannelRef y(ComMChannel)!
+DcmDspComControlSetting < DcmDspComControl
+    DcmDspComControlCommunicationReEnableModeRuleRef r(DcmModeRule)
+DcmDspComControlSpecificChannel < DcmDspComControl *
+    DcmDspComControlSpecificChannelUsed b!
+    DcmDspSubnetNumber i!
+    DcmDspSpecificComMChannelRef y(ComMChannel)!
+DcmDspComControlSubNode < DcmDspComControl *
+    DcmDspComControlSubNodeId i!
+    DcmDspComControlSubNodeUsed b!
+    DcmDspComControlSubNodeComMChannelRef y(ComMChannel)!
+DcmDspDid < DcmDsp *
+    DcmDspDidIdentifier i!
+    DcmDspDidUsed b!
+    DcmDspDidInfoRef r(DcmDspDidInfo)!
+    DcmDspDidInfotypeRef r(DcmDspVehInfo) 4.2
+    DcmDspDidPidRef r(DcmDspPid) 4.2
+    DcmDspDidRef r(DcmDspDid)*
+    DcmDspDidSize i R22-11
+    DcmDspDidUsePort e(USE_ATOMIC_BNDM USE_ATOMIC_NV_DATA_INTERFACE USE_ATOMIC_SENDER_RECEIVER_INTERFACE USE_ATOMIC_SENDER_RECEIVER_INTERFACE_AS_SERVICE USE_DATA_ELEMENT_SPECIFIC_INTERFACES)! R22-11
+    DcmDspDidBndMBlockIdRef y(BndMBlockDescriptor) R22-11
+DcmDspDidSignal < DcmDspDid *, DcmDspDidSignalCompositePool *
+    DcmDspDidDataPos i! 4.2
+    DcmDspDidDataRef r(DcmDspData)
+    DcmDspDataByteSize i R22-11
+    DcmDspDidByteOffset i! R22-11
+    DcmDspDidSignalCompositeRef r(DcmDspDidSignalCompositePool)* R22-11
+DcmDspDidRange < DcmDsp *
+    DcmDspDidRangeHasGaps b!
+    DcmDspDidRangeIdentifierLowerLimit i!
+    DcmDspDidRangeIdentifierUpperLimit i!
+    DcmDspDidRangeIsDidAvailableFnc s
+    DcmDspDidRangeMaxDataLength i!
+    DcmDspDidRangeReadDataLengthFnc s
+    DcmDspDidRangeReadDidFnc s
+    DcmDspDidRangeUsePort b!
+    DcmDspDidRangeWriteDidFnc s
+    DcmDspDidRangeInfoRef r(DcmDspDidInfo)!
+DcmDspControlDTCSetting < DcmDsp
+    DcmSupportDTCSettingControlOptionRecord b
+    DcmDspControlDTCSettingReEnableModeRuleRef r(DcmModeRule)
+DcmDspData < DcmDsp *
+    DcmDspDataConditionCheckReadFnc s
+    DcmDspDataConditionCheckReadFncUsed b
+    DcmDspDataEcuSignal s
+    DcmDspDataEndianness e(BIG_ENDIAN LITTLE_ENDIAN OPAQUE)
+    DcmDspDataFreezeCurrentStateFnc s
+    DcmDspDataGetScalingInfoFnc s
+    DcmDspDataReadDataLengthFnc s
+    DcmDspDataReadEcuSignal s
+    DcmDspDataReadFnc s
+    DcmDspDataResetToDefaultFnc s
+    DcmDspDataReturnControlToEcuFnc s
+    DcmDspDataShortTermAdjustmentFnc s
+    DcmDspDataSize i 4.2
+    DcmDspDataType e(FLOAT FLOAT_N SINT16 SINT16_N SINT32 SINT32_N SINT8 SINT8_N UINT16 UINT16_N UINT32 UINT32_N UINT8 UINT8_DYN UINT8_N BOOLEAN)!
+    DcmDspDataUsePort e(USE_BLOCK_ID USE_DATA_ASYNCH_CLIENT_SERVER USE_DATA_ASYNCH_CLIENT_SERVER_ERROR USE_DATA_ASYNCH_FNC USE_DATA_ASYNCH_FNC_ERROR USE_DATA_ASYNCH_FNC_PROXY USE_DATA_SENDER_RECEIVER USE_DATA_SENDER_RECEIVER_AS_SERVICE USE_DATA_SYNCH_CLIENT_SERVER USE_DATA_SYNCH_FNC USE_DATA_SYNCH_FNC_PROXY USE_ECU_SIGNAL)!
+    DcmDspDataWriteFnc s
+    DcmDspOdxDataDescription -
+    DcmDspDataBlockIdRef y(NvMBlockDescriptor)
+    DcmDspDataInfoRef r(DcmDspDataInfo)
+    DcmDspDataByteSize i R22-11
+?DcmDspDiagnosisScaling < DcmDspData, DcmDspPidService01
+?DcmDspArgumentScaling < DcmDspRequestRoutineResultsOutSignal, DcmDspStopRoutineInSignal, DcmDspStopRoutineOutSignal, DcmDspStartRoutineInSignal, DcmDspStartRoutineOutSignal, DcmDspRequestRoutineResultsInSignal
+DcmDspAlternativeArgumentData < DcmDspArgumentScaling
+    DcmDataElement x(ARGUMENT-DATA-PROTOTYPE)!
+DcmDspAlternativeDataProps < DcmDspDiagnosisScaling, DcmDspArgumentScaling | 4.2
+    DcmDspDataTypeCategory e(LINEAR SCALE_LINEAR_AND_TEXTTABLE TEXTTABLE)!
+DcmDspLinearScale < DcmDspAlternativeDataProps | 4.2
+    DcmDspDiagnosisRepresentationDataLowerRange f!
+    DcmDspDiagnosisRepresentationDataOffset f!
+    DcmDspDiagnosisRepresentationDataResolution f!
+    DcmDspDiagnosisRepresentationDataUpperRange f!
+DcmDspTextTableMapping < DcmDspAlternativeDataProps *, DcmDspAlternativeDataType *
+    DcmDspDiagnosisRepresentationDataValue i!
+    DcmDspInternalDataValue i!
+DcmDspAlternativeDataInterface < DcmDspDiagnosisScaling
+    DcmDataElement x(VARIABLE-DATA-PROTOTYPE)
+    DcmPortInterfaceMapping x(PORT-INTERFACE-MAPPING)
+    DcmNestedDataElement - R22-11
+DcmDspAlternativeDataType < DcmDspDiagnosisScaling, DcmDspArgumentScaling
+    DcmApplicationDataType x(APPLICATION-DATA-TYPE)!
+?DcmDspExternalSRDataElementClass < DcmDspData
+DcmDataElementInstance < DcmDspExternalSRDataElementClass
+    DcmDataElementInstanceRef -!
+DcmSubElementInDataElementInstance < DcmDspExternalSRDataElementClass
+    DcmSubElementInDataElementInstanceRef -!
+DcmSubElementInImplDataElementInstance < DcmDspExternalSRDataElementClass
+    DcmSubElementInImplDataElementInstanceRef -!
+DcmDspDataInfo < DcmDsp *
+    DcmDspDataScalingInfoSize i
+DcmDspDidInfo < DcmDsp *
+    DcmDspDDDIDMaxElements i
+    DcmDspDidDynamicallyDefined b!
+DcmDspDidControl < DcmDspDidInfo
+    DcmDspDidControlMask e(DCM_CONTROLMASK_EXTERNAL DCM_CONTROLMASK_INTERNAL DCM_CONTROLMASK_NO)!
+    DcmDspDidControlMaskSize i
+    DcmDspDidFreezeCurrentState b!
+    DcmDspDidResetToDefault b!
+    DcmDspDidShortTermAdjustment b!
+    DcmDspDidControlModeRuleRef r(DcmModeRule)
+    DcmDspDidControlSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDspDidControlSessionRef r(DcmDspSessionRow)*
+    DcmDspDidControlRoleRef r(DcmDspAuthenticationRow)* R22-11
+DcmDspDidControlEnableMask < DcmDspDidControl *
+    DcmDspDidControlMaskBitPosition i!
+DcmDspDidRead < DcmDspDidInfo
+    DcmDspDidReadModeRuleRef r(DcmModeRule)
+    DcmDspDidReadSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDspDidReadSessionRef r(DcmDspSessionRow)*
+    DcmDspDidReadRoleRef r(DcmDspAuthenticationRow)* R22-11
+DcmDspDidWrite < DcmDspDidInfo
+    DcmDspDidWriteModeRuleRef r(DcmModeRule)
+    DcmDspDidWriteSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDspDidWriteSessionRef r(DcmDspSessionRow)*
+    DcmDspDidWriteRoleRef r(DcmDspAuthenticationRow)* R22-11
+DcmDspMemory < DcmDsp
+DcmDspAddressAndLengthFormatIdentifier < DcmDspMemory, DcmDspMemoryTransfer
+    DcmDspSupportedAddressAndLengthFormatIdentifier i!*
+DcmDspMemoryIdInfo < DcmDspMemory *
+    DcmDspMemoryIdValue i
+DcmDspReadMemoryRangeInfo < DcmDspMemoryIdInfo *
+    DcmDspReadMemoryRangeHigh i!
+    DcmDspReadMemoryRangeLow i!
+    DcmDspReadMemoryRangeModeRuleRef r(DcmModeRule)
+    DcmDspReadMemoryRangeSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDspReadMemoryRangeSessionLevelRef r(DcmDspSessionRow)* R22-11
+DcmDspWriteMemoryRangeInfo < DcmDspMemoryIdInfo *
+    DcmDspWriteMemoryRangeHigh i!
+    DcmDspWriteMemoryRangeLow i!
+    DcmDspWriteMemoryRangeModeRuleRef r(DcmModeRule)
+    DcmDspWriteMemoryRangeSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDspWriteMemoryRangeSessionLevelRef r(DcmDspSessionRow)* R22-11
+DcmDspPid < DcmDsp *
+    DcmDspPidIdentifier i!
+    DcmDspPidService e(DCM_SERVICE_01 DCM_SERVICE_01_02 DCM_SERVICE_02)!
+    DcmDspPidSize i!
+    DcmDspPidUsed b!
+DcmDspPidSupportInfo < DcmDspPid *
+    DcmDspPidSupportInfoLen i!
+    DcmDspPidSupportInfoPos i!
+DcmDspPidData < DcmDspPid *
+    DcmDspPidDataPos i! 4.2
+    DcmDspPidDataSize i 4.2
+    DcmDspPidByteOffset i! R22-11
+    DcmDspPidDataByteSize i R22-11
+DcmDspPidService01 < DcmDspPidData
+    DcmDspPidDataEndianness e(BIG_ENDIAN LITTLE_ENDIAN OPAQUE)
+    DcmDspPidDataReadFnc s
+    DcmDspPidDataType e(SINT16 SINT16_N SINT32 SINT32_N SINT8 SINT8_N UINT16 UINT16_N UINT32 UINT32_N UINT8 UINT8_N BOOLEAN UINT8_DYN)
+    DcmDspPidDataUsePort e(USE_DATA_SENDER_RECEIVER USE_DATA_SENDER_RECEIVER_AS_SERVICE USE_DATA_SYNCH_CLIENT_SERVER USE_DATA_SYNCH_FNC)!
+DcmDspPidService02 < DcmDspPidData
+    DcmDspPidDataDemRef r(DemPidDataElement)
+DcmDspPidDataSupportInfo < DcmDspPidData
+    DcmDspPidDataSupportInfoBit i!
+    DcmDspPidDataSupportInfoRef r(DcmDspPidSupportInfo)!
+DcmDspRequestControl < DcmDsp *
+    DcmDspRequestControlInBufferSize i!
+    DcmDspRequestControlOutBufferSize i!
+    DcmDspRequestControlTestId i!
+    DcmDspRequestControlInfoByte i R22-11
+DcmDspRequestFileTransfer < DcmDsp
+    DcmRequestFileTransferFileSizeParameterLength i! 4.2
+    DcmRequestFileTransferLengthFormatIdentifier i!
+    DcmRequestFileTransferFileSizeOrDirInfoParameterLength i! R22-11
+    DcmRequestFileTransferMaxFileAndDirName i R22-11
+    DcmRequestFileTransferUsePort b! R22-11
+DcmDspRoe < DcmDsp
+    DcmDspRoeInterMessageTime f! 4.2
+    DcmDspRoeMaxNumberOfStoredDTCStatusChangedEvents i R22-11
+    DcmDspRoeMaxNumChangeOfDataIdentfierEvents i R22-11
+    DcmDspRoeMaxNumComparisionOfValueEvents i R22-11
+    DcmDspRoeMaxSupportedDIDLength i R22-11
+    DcmDspRoeSchedulerRate f! R22-11
+    DcmDspRoeStoreEventSupport b! R22-11
+DcmDspRoeEvent < DcmDspRoe * | 4.2
+    DcmDspRoeEventId i!
+    DcmDspRoeInitialEventStatus e(DCM_ROE_CLEARED DCM_ROE_STOPPED)!
+?DcmDspRoeEventProperties < DcmDspRoeEvent | 4.2
+DcmDspRoeOnChangeOfDataIdentifier < DcmDspRoeEventProperties | 4.2
+    DcmDspRoeDidRef r(DcmDspDid)!
+DcmDspRoeOnDTCStatusChange < DcmDspRoeEventProperties | 4.2
+DcmDspRoeEventWindowTime < DcmDspRoe * | 4.2
+    DcmDspRoeEventWindowTime e(DCM_ROE_EVENT_WINDOW_CURRENT_AND_FOLLOWING_CYCLE DCM_ROE_EVENT_WINDOW_CURRENT_CYCLE DCM_ROE_EVENT_WINDOW_INFINITE)!
+    DcmDspRoeStorageState b!
+DcmDspRoutine < DcmDsp *
+    DcmDspRoutineIdentifier i!
+    DcmDspRoutineInfoByte i
+    DcmDspRoutineUsePort b
+    DcmDspRoutineUsed b!
+    DcmDspCommonAuthorizationRef r(DcmDspCommonAuthorization) 4.2
+    DcmDspRoutineTidRef r(DcmDspRequestControl) 4.2
+    DcmDspRoutineFncSignature e(ROUTINE_FNC_NORMAL ROUTINE_FNC_PROXY)! R22-11
+DcmDspRequestRoutineResults < DcmDspRoutine
+    DcmDspRequestRoutineResultsFnc s
+    DcmDspRequestRoutineResultsCommonAuthorizationRef r(DcmDspCommonAuthorization)
+    DcmDspRequestRoutineResultsConfirmationEnabled b R22-11
+    DcmDspRequestRoutineResultsConfirmationFnc s R22-11
+    DcmDspRoutineInterfaceArgumentIntegrity b R22-11
+    DcmDspRequestRoutineResultsRoleRef r(DcmDspAuthenticationRow)* R22-11
+DcmDspRequestRoutineResultsOut < DcmDspRequestRoutineResults
+DcmDspRequestRoutineResultsOutSignal < DcmDspRequestRoutineResultsOut *, DcmDspRequestRoutineResultsOutSignalCompositePool *
+    DcmDspRoutineSignalEndianness e(BIG_ENDIAN LITTLE_ENDIAN OPAQUE)
+    DcmDspRoutineSignalLength i 4.2
+    DcmDspRoutineSignalPos i!
+    DcmDspRoutineSignalType e(FLOAT FLOAT_N SINT16 SINT16_N SINT32 SINT32_N SINT8 SINT8_N UINT16 UINT16_N UINT32 UINT32_N UINT8 UINT8_N VARIABLE_LENGTH BOOLEAN)
+    DcmDspRoutineParameterSize i R22-11
+    DcmDspRequestRoutineResultsOutSignalCompositeSignalRef r(DcmDspRequestRoutineResultsOutSignalCompositePool)* R22-11
+DcmDspStopRoutine < DcmDspRoutine
+    DcmDspStopRoutineFnc s
+    DcmDspStopRoutineCommonAuthorizationRef r(DcmDspCommonAuthorization)
+    DcmDspRoutineInterfaceArgumentIntegrity b R22-11
+    DcmDspStopRoutineConfirmationEnabled b R22-11
+    DcmDspStopRoutineConfirmationFnc s R22-11
+    DcmDspStopRoutineRoleRef r(DcmDspAuthenticationRow)* R22-11
+DcmDspStopRoutineIn < DcmDspStopRoutine
+DcmDspStopRoutineInSignal < DcmDspStopRoutineIn *, DcmDspStopRoutineInSignalCompositePool *
+    DcmDspRoutineSignalEndianness e(BIG_ENDIAN LITTLE_ENDIAN OPAQUE)
+    DcmDspRoutineSignalLength i 4.2
+    DcmDspRoutineSignalPos i!
+    DcmDspRoutineSignalType e(FLOAT FLOAT_N SINT16 SINT16_N SINT32 SINT32_N SINT8 SINT8_N UINT16 UINT16_N UINT32 UINT32_N UINT8 UINT8_N VARIABLE_LENGTH BOOLEAN)
+    DcmDspRoutineParameterSize i R22-11
+    DcmDspStopRoutineInSignalCompositeSignalRef r(DcmDspStopRoutineInSignalCompositePool)* R22-11
+DcmDspStopRoutineOut < DcmDspStopRoutine
+DcmDspStopRoutineOutSignal < DcmDspStopRoutineOut *, DcmDspStopRoutineOutSignalCompositePool *
+    DcmDspRoutineSignalEndianness e(BIG_ENDIAN LITTLE_ENDIAN OPAQUE)
+    DcmDspRoutineSignalLength i 4.2
+    DcmDspRoutineSignalPos i!
+    DcmDspRoutineSignalType e(FLOAT FLOAT_N SINT16 SINT16_N SINT32 SINT32_N SINT8 SINT8_N UINT16 UINT16_N UINT32 UINT32_N UINT8 UINT8_N VARIABLE_LENGTH BOOLEAN)
+    DcmDspRoutineParameterSize i R22-11
+    DcmDspStopRoutineOutSignalCompositeSignalRef r(DcmDspStopRoutineOutSignalCompositePool)* R22-11
+DcmDspStartRoutine < DcmDspRoutine
+    DcmDspStartRoutineFnc s
+    DcmDspStartRoutineCommonAuthorizationRef r(DcmDspCommonAuthorization)
+    DcmDspRoutineInterfaceArgumentIntegrity b R22-11
+    DcmDspStartRoutineConfirmationEnabled b R22-11
+    DcmDspStartRoutineConfirmationFnc s R22-11
+    DcmDspStartRoutineRoleRef r(DcmDspAuthenticationRow)* R22-11
+DcmDspStartRoutineIn < DcmDspStartRoutine
+DcmDspStartRoutineInSignal < DcmDspStartRoutineIn *, DcmDspStartRoutineInSignalCompositePool *
+    DcmDspRoutineSignalEndianness e(BIG_ENDIAN LITTLE_ENDIAN OPAQUE)
+    DcmDspRoutineSignalLength i 4.2
+    DcmDspRoutineSignalPos i!
+    DcmDspRoutineSignalType e(FLOAT FLOAT_N SINT16 SINT16_N SINT32 SINT32_N SINT8 SINT8_N UINT16 UINT16_N UINT32 UINT32_N UINT8 UINT8_N VARIABLE_LENGTH BOOLEAN)
+    DcmDspRoutineParameterSize i R22-11
+    DcmDspStartRoutineInSignalCompositeSignalRef r(DcmDspStartRoutineInSignalCompositePool)* R22-11
+DcmDspStartRoutineOut < DcmDspStartRoutine
+DcmDspStartRoutineOutSignal < DcmDspStartRoutineOut *, DcmDspStartRoutineOutSignalCompositePool *
+    DcmDspRoutineSignalEndianness e(BIG_ENDIAN LITTLE_ENDIAN OPAQUE)
+    DcmDspRoutineSignalLength i 4.2
+    DcmDspRoutineSignalPos i
+    DcmDspRoutineSignalType e(FLOAT FLOAT_N SINT16 SINT16_N SINT32 SINT32_N SINT8 SINT8_N UINT16 UINT16_N UINT32 UINT32_N UINT8 UINT8_N VARIABLE_LENGTH BOOLEAN)
+    DcmDspRoutineParameterSize i R22-11
+    DcmDspStartRoutineOutSignalCompositeSignalRef r(DcmDspStartRoutineOutSignalCompositePool)* R22-11
+DcmDspSecurity < DcmDsp
+    DcmDspSecurityMaxAttemptCounterReadoutTime f! R22-11
+    DcmDspSecurityResetAttemptCounterOnTimeout b R22-11
+DcmDspSecurityRow < DcmDspSecurity *
+    DcmDspSecurityADRSize i
+    DcmDspSecurityAttemptCounterEnabled b!
+    DcmDspSecurityCompareKeyFnc s
+    DcmDspSecurityDelayTime f!
+    DcmDspSecurityDelayTimeOnBoot f!
+    DcmDspSecurityGetAttemptCounterFnc s
+    DcmDspSecurityGetSeedFnc s
+    DcmDspSecurityKeySize i!
+    DcmDspSecurityLevel i!
+    DcmDspSecurityNumAttDelay i
+    DcmDspSecuritySeedSize i!
+    DcmDspSecuritySetAttemptCounterFnc s
+    DcmDspSecurityUsePort e(USE_ASYNCH_CLIENT_SERVER USE_ASYNCH_FNC)!
+DcmDspSession < DcmDsp
+DcmDspSessionRow < DcmDspSession *
+    DcmDspSessionForBoot e(DCM_NO_BOOT DCM_OEM_BOOT DCM_OEM_BOOT_RESPAPP DCM_SYS_BOOT DCM_SYS_BOOT_RESPAPP)!
+    DcmDspSessionLevel i!
+    DcmDspSessionP2ServerMax f!
+    DcmDspSessionP2StarServerMax f!
+DcmDspVehInfo < DcmDsp *
+    DcmDspVehInfoInfoType i!
+    DcmDspVehInfoNODIProvResp b
+DcmDspVehInfoData < DcmDspVehInfo *
+    DcmDspVehInfoDataOrder i!
+    DcmDspVehInfoDataReadFnc s
+    DcmDspVehInfoDataSize i!
+    DcmDspVehInfoDataUsePort b!
+DcmDspPeriodicTransmission < DcmDsp
+    DcmDspPeriodicTransmissionFastRate f
+    DcmDspPeriodicTransmissionMediumRate f
+    DcmDspPeriodicTransmissionSlowRate f
+    DcmDspMaxPeriodicDidScheduler i! R22-11
+    DcmDspPeriodicTransmissionMaxPeriodicFastTransmissions i R22-11
+    DcmDspPeriodicTransmissionMaxPeriodicMediumTransmissions i R22-11
+    DcmDspPeriodicTransmissionMaxPeriodicSlowTransmissions i R22-11
+    DcmDspPeriodicTransmissionSchedulerType e(SCHEDULER_TYPE1 SCHEDULER_TYPE2)! R22-11
+DcmDspPeriodicDidTransmission < DcmDsp | 4.2
+    DcmDspMaxPeriodicDidScheduler i!
+DcmDspClearDTC < DcmDsp
+    DcmDspClearDTCCheckFnc s
+    DcmDspClearDTCModeRuleRef r(DcmModeRule)
+DcmPageBufferCfg < DcmConfigSet
+    DcmPagedBufferEnabled b!
+    DcmPagedBufferTimeout f 4.2
+DcmProcessingConditions < DcmConfigSet
+DcmModeCondition < DcmProcessingConditions *
+    DcmConditionType e(DCM_EQUALS DCM_EQUALS_NOT DCM_GREATER_OR_EQUAL DCM_GREATER_THAN DCM_LESS_OR_EQUAL DCM_LESS_THAN)!
+    DcmBswModeRef -
+    DcmSwcModeRef -
+    DcmSwcSRDataElementRef c(DcmDspExternalSRDataElementClass DcmDspPidService01 ExternalSRDataElementClass)
+    DcmSwcSRDataElementValueRef x(CONSTANT-SPECIFICATION) 4.2
+    DcmModeConditionCertificateCompareElementRef y(KeyMCertificateElement) R22-11
+DcmModeRule < DcmProcessingConditions *
+    DcmLogicalOperator e(DCM_AND DCM_OR)
+    DcmModeRuleNrcValue i
+    DcmArgumentRef c(DcmModeCondition DcmModeRule)!*
+DcmGeneral < Dcm
+    DcmDDDIDStorage b
+    DcmDevErrorDetect b!
+    DcmHeaderFileInclusion t*
+    DcmRespondAllRequest b!
+    DcmTaskTime f!
+    DcmVersionInfoApi b!
+    DcmVinRef r(DcmDspDid)
+    DcmEnableSecurityEventReporting b! R22-11
+DcmDspReadDTCInformation < DcmDsp | R22-11
+    DcmDspReadDTCInformationSupportedObdUdsDtcSeparation b
+DcmDspReadDTCInformationUserDefinedFaultMemory < DcmDspReadDTCInformation * | R22-11
+    DcmDspReadDTCInformationUserDefinedFaultMemoryId i!
+    DcmDspReadDTCInformationUserDefinedFaultMemoryRoleRef r(DcmDspAuthenticationRow)*
+DcmDspAuthentication < DcmDsp | R22-11
+    DcmDspAuthenticationDefaultSessionTimeOut f
+    DcmDspAuthenticationGeneralNRC i
+    DcmDspAuthenticationRoleSize i!
+    DcmDspAuthenticationWhiteListDIDMaxSize i
+    DcmDspAuthenticationWhiteListMemorySelectionMaxSize i
+    DcmDspAuthenticationWhiteListRIDMaxSize i
+    DcmDspAuthenticationWhiteListServicesMaxSize i
+    DcmDspAuthenticationDeauthenticatedRoleRef r(DcmDspAuthenticationRow)!*
+    DcmDspAuthenticationGeneralNRCModeRuleRef r(DcmModeRule)
+    DcmDspAuthenticationPersistStateModeRuleRef r(DcmModeRule)
+DcmDspAuthenticationRow < DcmDspAuthentication * | R22-11
+    DcmDspAuthenticationRoleBitPosition i!
+DcmDspAuthenticationConnection < DcmDspAuthentication * | R22-11
+    DcmDspAuthenticationEcuChallengeLength i!
+    DcmDspAuthenticationCertificatePublicKeyStoreJobRef y(CsmJob)!
+    DcmDspAuthenticationClientChallengeSignJobRef y(CsmJob)!
+    DcmDspAuthenticationConnectionCertificateRef y(KeyMCertificate)!
+    DcmDspAuthenticationConnectionMainConnectionRef r(DcmDslMainConnection)!
+    DcmDspAuthenticationECUCertificateKeyElementRef y(CryptoKeyElement)
+    DcmDspAuthenticationECUCertificateRef y(CsmKey)
+    DcmDspAuthenticationPublicKeyElementRef y(KeyMCertificateElement)!
+    DcmDspAuthenticationRandomJobRef y(CsmJob)!
+    DcmDspAuthenticationRoleElementRef y(KeyMCertificateElement)!
+    DcmDspAuthenticationVerifyProofOfOwnerShipClientJobRef y(CsmJob)!
+    DcmDspAuthenticationWhiteListDIDElementRef y(KeyMCertificateElement)
+    DcmDspAuthenticationWhiteListMemorySelectionElementRef y(KeyMCertificateElement)
+    DcmDspAuthenticationWhiteListRIDElementRef y(KeyMCertificateElement)
+    DcmDspAuthenticationWhiteListServicesElementRef y(KeyMCertificateElement)!
+DcmDspDidSignalCompositePool < DcmDspDid * | R22-11
+DcmDspDidSupportInfo < DcmDspDid | R22-11
+    DcmDspDidSupportInfoLen i!
+    DcmDspDidSupportInfoPos i!
+DcmDspAlternativeDiagnosticDataElement < DcmDspDiagnosisScaling, DcmDspArgumentScaling | R22-11
+    DcmDspDiagnosticDataElementRef x(DIAGNOSTIC-DATA-ELEMENT)!
+DcmDspDidDataSupportInfo < DcmDspData | R22-11
+    DcmDspDidDataSupportInfoBit i!
+    DcmDspDidDataSupportInfoRef r(DcmDspDidSupportInfo)!
+DcmDspEcuReset < DcmDsp | R22-11
+DcmDspEcuResetRow < DcmDspEcuReset * | R22-11
+    DcmDspEcuResetId i!
+    DcmResponseToEcuReset e(AFTER_RESET BEFORE_RESET)!
+DcmDspMemoryTransfer < DcmDsp | R22-11
+    DcmDspMemoryTransferUsePort b!
+DcmDspMemoryTransferIdInfo < DcmDspMemoryTransfer * | R22-11
+    DcmDspMemoryIdValue i
+DcmDspReadMemoryRangeByLabelInfo < DcmDspMemoryIdInfo * | R22-11
+    DcmDspReadMemoryRangeByLabelHigh t!
+    DcmDspReadMemoryRangeByLabelLow t!
+    DcmDspReadMemoryRangeModeRuleRef r(DcmModeRule)
+    DcmDspReadMemoryRangeSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDspReadMemoryRangeSessionLevelRef r(DcmDspSessionRow)*
+DcmDspWriteMemoryRangeByLabelInfo < DcmDspMemoryIdInfo * | R22-11
+    DcmDspWriteMemoryRangeByLabelHigh t!
+    DcmDspWriteMemoryRangeByLabelLow t!
+    DcmDspWriteMemoryRangeModeRuleRef r(DcmModeRule)
+    DcmDspWriteMemoryRangeSecurityLevelRef r(DcmDspSecurityRow)*
+    DcmDspWriteMemoryRangeSessionLevelRef r(DcmDspSessionRow)*
+DcmDspRequestRoutineResultsIn < DcmDspRequestRoutineResults | R22-11
+DcmDspRequestRoutineResultsInSignal < DcmDspRequestRoutineResultsIn *, DcmDspRequestRoutineResultsInSignalCompositePool * | R22-11
+    DcmDspRoutineParameterSize i
+    DcmDspRoutineSignalEndianness e(BIG_ENDIAN LITTLE_ENDIAN OPAQUE)
+    DcmDspRoutineSignalPos i!
+    DcmDspRoutineSignalType e(BOOLEAN FLOAT FLOAT_N SINT16 SINT16_N SINT32 SINT32_N SINT8 SINT8_N UINT16 UINT16_N UINT32 UINT32_N UINT8 UINT8_N VARIABLE_LENGTH)
+    DcmDspRequestRoutineResultsInSignalCompositeSignalRef r(DcmDspRequestRoutineResultsInSignalCompositePool)*
+DcmDspRequestRoutineResultsInSignalCompositePool < DcmDspRequestRoutineResultsIn * | R22-11
+DcmDspRequestRoutineResultsOutSignalCompositePool < DcmDspRequestRoutineResultsOut * | R22-11
+DcmDspStartRoutineInSignalCompositePool < DcmDspStartRoutineIn * | R22-11
+DcmDspStartRoutineOutSignalCompositePool < DcmDspStartRoutineOut * | R22-11
+DcmDspStopRoutineInSignalCompositePool < DcmDspStopRoutineIn * | R22-11
+DcmDspStopRoutineOutSignalCompositePool < DcmDspStopRoutineOut * | R22-11
+?DcmSwcDataElementValue < DcmModeCondition | R22-11
+DcmSwcDataElementPrimitive < DcmSwcDataElementValue | R22-11
+    DcmSwcDataElementPrimitiveValue i!
+DcmSwcDataElementArray < DcmSwcDataElementValue | R22-11
+DcmSwcDataElementArrayElement < DcmSwcDataElementArray * | R22-11
+    DcmSwcDataElementArrayElementIndex i!
+    DcmSwcDataElementArrayElementValue i!
+DcmSecurityEventRefs < DcmGeneral | R22-11
+    DIAG_SEV_AUTHENTICATION_SUCCESSFUL y(IdsMEvent)
+    DIAG_SEV_CERTIFICATE_FAILURE y(IdsMEvent)
+    DIAG_SEV_CLEAR_DTC_SUCCESSFUL y(IdsMEvent)
+    DIAG_SEV_COMMUNICATION_CONTROL_SWITCHED_OFF y(IdsMEvent)
+    DIAG_SEV_DTC_SETTING_SWITCHED_OFF y(IdsMEvent)
+    DIAG_SEV_ECU_RESET y(IdsMEvent)
+    DIAG_SEV_ECU_UNLOCK_SUCCESSFUL y(IdsMEvent)
+    DIAG_SEV_INCORRECT_MESSAGE_LENGTH_OR_FORMAT y(IdsMEvent)
+    DIAG_SEV_NUMBER_OF_FAILED_AUTHENTICATION_ATTEMPTS_EXCEEDED y(IdsMEvent)
+    DIAG_SEV_REQUEST_DOWNLOAD y(IdsMEvent)
+    DIAG_SEV_REQUEST_OUT_OF_RANGE y(IdsMEvent)
+    DIAG_SEV_REQUEST_SEQUENCE_ERROR y(IdsMEvent)
+    DIAG_SEV_REQUESTED_ACTIONS_REQUIRES_AUTHENTICATION y(IdsMEvent)
+    DIAG_SEV_SECURITY_ACCESS_DENIED y(IdsMEvent)
+    DIAG_SEV_SECURITY_ACCESS_INVALID_KEY y(IdsMEvent)
+    DIAG_SEV_SECURITY_ACCESS_NUMBER_OF_ATTEMPTS_EXCEEDED y(IdsMEvent)
+    DIAG_SEV_SECURITY_ACCESS_REQUIRED_TIME_DELAY_NOT_EXPIRED y(IdsMEvent)
+    DIAG_SEV_SERVICE_NOT_SUPPORTED y(IdsMEvent)
+    DIAG_SEV_SUBFUNCTION_NOT_SUPPORTED y(IdsMEvent)
+    DIAG_SEV_WRITE_DATA y(IdsMEvent)
+    DIAG_SEV_WRITE_INV_DATA y(IdsMEvent)

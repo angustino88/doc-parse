@@ -9,8 +9,8 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
-from app.arxml import dem
-from app.arxml.document import Container, Pattern
+from app.arxml import dem, standard
+from app.arxml.document import Container
 from app.arxml.edits import Edit
 
 Key = tuple[str, int, str]  # kind of container, which one of them, and column
@@ -41,7 +41,7 @@ class Field:
     at: int = 0
     used: int = 0  # how many containers have it
     of: int = 0
-    standard: dem.Attribute | None = None
+    standard: standard.Attribute | None = None
     shared: Shared | None = None  # it is in one of these containers
 
     @property
@@ -99,12 +99,11 @@ class Fields:
         """How to write a container that no file has yet."""
         patterns, kind = self.edit.patterns, f"{parent}/{last}"
         patterns.parents[kind] = parent
-        patterns.definitions[kind] = _definition("ECUC-PARAM-CONF-CONTAINER-DEF",
-                                                 self._path(parent), last)  # fmt: skip
+        patterns.definitions[kind] = standard.definition(
+            "ECUC-PARAM-CONF-CONTAINER-DEF", standard.path_of(patterns.definitions[parent]), last
+        )
+        patterns.unused.add(kind)
         self.creatable.add(kind)
-
-    def _path(self, kind: str) -> bytes:
-        return re.search(rb">\s*([^<\s]+)", self.edit.patterns.definitions[kind])[1]
 
     def _fields(
         self, group: str, kind: str, containers: list[Container], at: int,
@@ -115,18 +114,14 @@ class Fields:
         for container in containers:
             used.update({v.column: 1 for v in container.values})
             fixed |= {v.column for v in container.values if v.fixed}
-        standard = {a.column: a for a in self.table.get(_last(kind), ())}
-        for column in dict.fromkeys([*used, *standard]):
+        possible = {a.column: a for a in self.table.get(_last(kind), ())}
+        for column in dict.fromkeys([*used, *possible]):
             if column in fixed:
                 continue
-            own = standard.get(column)
+            own = possible.get(column)
             known = self.edit.patterns.known.setdefault(kind, {})
             if column not in known and own:
-                known[column] = Pattern(
-                    column, own.tag, _definition(own.dest, self._path(kind), column),
-                    b'<VALUE-REF DEST="ECUC-CONTAINER-VALUE">' if own.reference else b"<VALUE>",
-                    own.dest, own.reference,
-                )  # fmt: skip
+                known[column] = own.pattern(standard.path_of(self.edit.patterns.definitions[kind]))
             if column in known:
                 self.all.append(
                     Field(f"{column} {at + 1}" if at else column, group, kind, column, at,
@@ -179,12 +174,6 @@ class Fields:
             name for name, attributes in self.table.items()
             if attributes and name not in there
         ]  # fmt: skip
-
-
-def _definition(dest: str, above: bytes, last: str) -> bytes:
-    return b'<DEFINITION-REF DEST="%s">%s/%s</DEFINITION-REF>' % (
-        dest.encode(), above, last.encode(),
-    )  # fmt: skip
 
 
 def _last(kind: str) -> str:

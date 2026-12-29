@@ -15,7 +15,8 @@ export interface ArxmlRow {
   file: string; print: string; number: number; name: string; path: string; kind: string; values: Record<string, string[]>
   fixed: string[]; state: '' | 'new' | 'changed'; changed: string[]; inside: number; module: boolean
 }
-export interface ArxmlColumn { name: string; type: string; reference: boolean; many: boolean; choices: string[] }
+/** `used`: something in the files has it. The others are those of AUTOSAR, and `release` is there if only one has it. */
+export interface ArxmlColumn { name: string; type: string; reference: boolean; many: boolean; choices: string[]; used: boolean; release: string }
 export interface Rows { total: number; all: number; columns: ArxmlColumn[]; rows: ArxmlRow[] }
 export interface ArxmlContainer extends ArxmlRow {
   columns: ArxmlColumn[]; parent: string; parent_kind: string; children: { kind: string; count: number }[]; possible: string[]
@@ -32,7 +33,9 @@ export interface NetworkPlan extends Plan {
   options: { nodes: { name: string; rx: number; tx: number }[]; controllers: string[]; models: { rx: string[]; tx: string[] }; order: string; messages: number }
 }
 
-export interface FaultPlan extends Plan {
+/** The lists with a row for each event, NVRAM block, DID or routine. */
+export type ListName = 'faults' | 'blocks' | 'dids' | 'routines'
+export interface ListPlan extends Plan {
   errors: string[]
   rows: { name: string; state: 'new' | 'changed' | 'same' | 'gone'; why: string }[]
 }
@@ -45,7 +48,7 @@ export const changeArxml = (project: string, action: Action, rows: ArxmlRow[], s
   call<Plan>(arxmlPath(project), 'POST', { action, scope, targets: rows.map(({ file, print, number }) => ({ file, print, number })), ...more })
 
 /** Sends a file, and gets an answer with it. */
-export async function give<T>(project: string, what: 'sheet' | 'network' | 'faults', file: File, values: Record<string, string | boolean>): Promise<T> {
+export async function give<T>(project: string, what: 'sheet' | 'network' | `lists/${ListName}`, file: File, values: Record<string, string | boolean>): Promise<T> {
   const form = new FormData()
   form.append('file', file)
   for (const [name, value] of Object.entries(values)) form.append(name, String(value))
@@ -63,6 +66,8 @@ export async function give<T>(project: string, what: 'sheet' | 'network' | 'faul
 
 /** The code of a DTC or a DID is always read in hex, and an ID is not. */
 export const shownNumber = ({ number, free }: Twice) => (free === null ? `0x${number.toString(16).toUpperCase()}` : String(number))
+
+export const releaseNote = (release: string) => (release === '4.2' ? 'in 4.2.2, not in R22-11' : release ? 'in R22-11, not in 4.2.2' : '')
 
 /** One value in each line. A value has no line break, or it cannot be changed in the page. */
 export const linesOf = (text: string) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)

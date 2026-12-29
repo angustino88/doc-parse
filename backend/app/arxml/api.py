@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from app.access import CurrentUser, may_edit
-from app.arxml import faults, ids, network, rows, sheet
+from app.arxml import faults, ids, lists, network, rows, sheet, standard
 from app.arxml.document import MODULE, Container, Document
 from app.arxml.draft import Draft, changing, check_size
 from app.arxml.edits import Edit
@@ -88,7 +88,7 @@ def get_rows(
     changed: bool = False, offset: Offset = 0, limit: Limit = 200,
 ) -> dict:  # fmt: skip
     draft = Draft(project_id)
-    found = rows.of_kind(draft.documents(scope), kind)
+    found, columns = rows.table(draft.documents(scope), kind)
     chosen = rows.filtered(found, q, under=under)
     if changed:
         there = [rows.row(draft, *entry) for entry in chosen if draft.state(entry[0]) != "same"]
@@ -97,7 +97,7 @@ def get_rows(
     else:
         total = len(chosen)
         page = [rows.row(draft, *entry) for entry in chosen[offset : offset + limit]]
-    return {"total": total, "all": len(found), "columns": rows.columns(found), "rows": page}
+    return {"total": total, "all": len(found), "columns": columns, "rows": page}
 
 
 def _container(edit: Edit, target: Target) -> tuple[str, Container]:
@@ -119,11 +119,11 @@ def get_container(project_id: str, path: str, file: str = "", scope: str = "") -
     uses = edit.uses(container)
     return {
         **rows.row(draft, place, container),
-        "columns": rows.columns(rows.of_kind(edit.documents, container.kind)),
+        "columns": rows.table(edit.documents, container.kind)[1],
         "parent": container.parent.path if container.parent else "",
         "parent_kind": container.parent.kind if container.parent else "",
         "children": [{"kind": k, "count": n} for k, n in inside.items()],
-        "possible": edit.patterns.children(container.kind),
+        "possible": standard.possible(edit.documents.values(), edit.patterns, container),
         "others": [f for f, _c in edit.at(path) if f != place],
         "uses": [_user(edit, *use) for use in uses[:200]], "uses_total": len(uses),
     }  # fmt: skip
@@ -144,16 +144,20 @@ def _user(edit: Edit, file: str, span: tuple[int, int]) -> dict:
 def get_targets(
     project_id: str, kind: str, column: str, scope: str = "", q: str = ""
 ) -> list[str]:  # fmt: skip
-    """What a reference can go to: containers of the kinds that the others of this column name."""
+    """What a reference can go to: containers of the kinds that the others of this column name,
+    and that AUTOSAR has for it."""
     draft = Draft(project_id)
     documents = draft.documents(scope)
     by_path = {path: c[0] for d in documents.values() for path, c in d.by_path.items()}
     texts = {v.text for _f, c in rows.of_kind(documents, kind) for v in c.of(column)}
     wanted = {by_path[t].kind for t in texts if t in by_path}
+    more = standard.attributes(documents.values(), kind)
+    last = {name for a in more if a.column == column for name in a.targets}
     words = q.lower().split()
     found = [
         path for path, c in by_path.items()
-        if c.kind in wanted and c.tag != MODULE and all(w in path.lower() for w in words)
+        if (c.kind in wanted or c.last in last) and c.tag != MODULE
+        and all(w in path.lower() for w in words)
     ]  # fmt: skip
     return found[:50]
 
@@ -270,9 +274,10 @@ def _safe(name: str) -> str:
 @router.get("/sheet")
 def get_sheet(
     project_id: str, kind: str, format: Literal["xlsx", "csv"] = "xlsx", scope: str = "",
-    module: bool = False,
+    module: bool = False, all: bool = False,
 ) -> FileResponse:  # fmt: skip
-    """One kind of container, or with `module` all kinds of its module that have values."""
+    """One kind of container, or with `module` all kinds of its module that have values. With
+    `all`, there is a column for each attribute of AUTOSAR, also if nothing has it yet."""
     draft = Draft(project_id)
     known = rows.kinds(draft.documents(scope).values())
     chosen = [k["kind"] for k in known if k["kind"] == kind]
@@ -284,8 +289,10 @@ def get_sheet(
         raise ToolError("There are no such containers in these files.", 404)
     name = kind.partition("/")[0] if module else kind.rpartition("/")[2]
     if format == "xlsx":
-        return _table(draft, f"{name}.xlsx", lambda p: sheet.write_excel(draft, scope, chosen, p))
-    return _table(draft, f"{name}.csv", lambda p: sheet.write_csv(draft, scope, chosen[0], p))
+        return _table(
+            draft, f"{name}.xlsx", lambda p: sheet.write_excel(draft, scope, chosen, p, all)
+        )
+    return _table(draft, f"{name}.csv", lambda p: sheet.write_csv(draft, scope, chosen[0], p, all))
 
 
 def _table(draft: Draft, name: str, write: Callable[[Path], None]) -> FileResponse:
@@ -355,33 +362,50 @@ def take_network(
         return _finish(draft, edit, name, user.name, dry, more)
 
 
-# Dem and FiM
+# Lists with a row for each event, NVRAM block, DID or routine
+
+What = Literal["faults", "blocks", "dids", "routines"]
 
 
-@router.get("/faults")
-def get_faults(project_id: str, scope: str = "") -> dict:
-    """How many events, DTCs and functions there are."""
-    return faults.Faults(Edit(Draft(project_id), scope)).about()
+@router.get("/lists/{what}")
+def get_list(project_id: str, what: What, scope: str = "") -> dict:
+    """What there is, and which columns the list can have."""
+    edit = Edit(Draft(project_id), scope)
+    if what == faults.KIND:
+        return faults.Faults(edit).about()
+    return lists.Items(edit, lists.LISTS[what]).about()
 
 
-@router.get("/faults/sheet")
-def get_fault_list(project_id: str, scope: str = "", all: bool = False) -> FileResponse:
+@router.get("/lists/{what}/sheet")
+def get_list_sheet(
+    project_id: str, what: What, scope: str = "", all: bool = False
+) -> FileResponse:  # fmt: skip
     draft = Draft(project_id)
-    return _table(draft, "faults.xlsx", lambda path: faults.write(draft, scope, path, all))
+
+    def write(path: Path) -> None:
+        if what == faults.KIND:
+            faults.write(draft, scope, path, all)
+        else:
+            lists.write(draft, scope, path, what, all)
+
+    return _table(draft, f"{what}.xlsx", write)
 
 
-@router.post("/faults", dependencies=[may_edit])
-def take_faults(
-    project_id: str, file: UploadFile, user: CurrentUser, scope: FormText = "",
+@router.post("/lists/{what}", dependencies=[may_edit])
+def take_list(
+    project_id: str, what: What, file: UploadFile, user: CurrentUser, scope: FormText = "",
     apply: Annotated[bool, Form()] = False, print: FormText = "",
 ) -> dict:  # fmt: skip
     data = file.file.read()
     check_size(data)
-    about, sheets = sheet.read(file.filename or "", data, faults.KIND, "")
+    about, sheets = sheet.read(file.filename or "", data, what, "")
     with changing(project_id) as draft:
         _same(draft, print)
         edit = Edit(draft, about.get("scope", scope))
-        found = faults.take(edit, about, sheets)
+        if what == faults.KIND:
+            found = faults.take(edit, about, sheets)
+        else:
+            found = lists.take(edit, about, sheets, what)
         name = f"From {(file.filename or 'a file')[-80:]}"
         more = {"errors": found.errors, "rows": found.rows}
         return _finish(draft, edit, name, user.name, bool(found.errors) or not apply, more)

@@ -5,6 +5,7 @@ from collections.abc import Iterable
 
 from app.arxml.document import MODULE, Container, Document
 from app.arxml.draft import Draft, within
+from app.arxml.standard import Attribute, attributes
 
 MOST_CHOICES = 40
 _CHOICES = {"ECUC-ENUMERATION-PARAM-DEF", "ECUC-BOOLEAN-PARAM-DEF"}
@@ -30,7 +31,16 @@ def of_kind(documents: dict[str, Document], kind: str) -> list[tuple[str, Contai
     return [(f, c) for f, d in documents.items() for c in d.containers if c.kind == kind]
 
 
-def columns(rows: Iterable[tuple[str, Container]]) -> list[dict]:
+def table(documents: dict[str, Document], kind: str, all: bool = True) -> tuple[list, list[dict]]:
+    """The containers of a kind and its columns. With `all`, also those that nothing has yet."""
+    rows = of_kind(documents, kind)
+    found = columns(rows, attributes(documents.values(), kind))
+    return rows, [c for c in found if all or c["used"]]
+
+
+def columns(
+    rows: Iterable[tuple[str, Container]], standard: Iterable[Attribute] = ()
+) -> list[dict]:  # fmt: skip
     found: dict[str, dict] = {}
     seen: dict[str, dict[str, None]] = defaultdict(dict)
     for _file, container in rows:
@@ -38,7 +48,7 @@ def columns(rows: Iterable[tuple[str, Container]]) -> list[dict]:
         for value in container.values:
             entry = found.setdefault(value.column, {
                 "name": value.column, "type": value.dest, "reference": value.reference,
-                "many": False,
+                "many": False, "used": True, "release": "",
             })  # fmt: skip
             count[value.column] += 1
             entry["many"] = entry["many"] or count[value.column] > 1
@@ -47,6 +57,16 @@ def columns(rows: Iterable[tuple[str, Container]]) -> list[dict]:
     for name, entry in found.items():
         entry["choices"] = sorted(seen[name])
         if entry["type"] == "ECUC-BOOLEAN-PARAM-DEF":
+            entry["choices"] = ["true", "false"]
+    for one in standard:
+        entry = found.setdefault(one.column, {
+            "name": one.column, "type": one.dest, "reference": one.reference,
+            "many": one.many, "used": False, "release": one.release, "choices": [],
+        })  # fmt: skip
+        entry["many"] = entry["many"] or one.many
+        if one.type == "e":
+            entry["choices"] = list(dict.fromkeys([*one.choices, *entry["choices"]]))
+        elif one.type == "b":
             entry["choices"] = ["true", "false"]
     return list(found.values())
 

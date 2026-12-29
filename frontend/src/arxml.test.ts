@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type ArxmlColumn, foldersOf, linesOf, placesIn, shownValue } from './arxml'
 
-const column = (more: Partial<ArxmlColumn>): ArxmlColumn => ({ name: 'A', type: '', reference: false, many: false, choices: [], ...more })
+const column = (more: Partial<ArxmlColumn>): ArxmlColumn => ({ name: 'A', type: '', reference: false, many: false, choices: [], used: true, release: '', ...more })
 
 describe('values', () => {
   it('has one value in each line', () => {

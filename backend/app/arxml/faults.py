@@ -26,6 +26,7 @@ from pathlib import Path
 
 from app.arxml import ids, sheet
 from app.arxml.attributes import Field, Fields, Key, Shared, plain
+from app.arxml.compare import BOOLEAN, alike, by, equal, name_of, normal, parts_of, texts_of
 from app.arxml.document import Container, Fresh
 from app.arxml.draft import Draft
 from app.arxml.edits import Edit
@@ -44,7 +45,6 @@ _DTC_KINDS, _DTC_REFS = ("DemDTC", "DemDTCClass"), ("DemDTCRef", "DemDTCClassRef
 _CODES = ("DemDtcValue", "DemUdsDTC")
 _EVENT_ID, _FUNCTION_ID, _MASK = "DemEventId", "FiMFunctionId", "FiMInhInhibitionMask"
 _MASKS = ("FIM_LAST_FAILED", "FIM_NOT_TESTED", "FIM_TESTED", "FIM_TESTED_AND_FAILED")
-_BOOLEAN = {"true": True, "false": False}
 
 Values = dict[Container, dict[str, list[str]]]
 
@@ -110,9 +110,9 @@ class Faults:
         self.dtcs = [c for kind in _DTC_KINDS for c in self.kinds[kind]]
         self.functions = self.kinds["FiMFID"]
         self.inhibitions = self._inhibitions()
-        self.of_dtcs, self.of_functions = _by(self.dtcs, _name), _by(self.functions, _name)
-        self.users = _by(self.events, self._dtc_of)
-        self.codes = _by(self.dtcs, lambda c: next((ids.number(c.text(n)) for n in _CODES
+        self.of_dtcs, self.of_functions = by(self.dtcs, name_of), by(self.functions, name_of)
+        self.users = by(self.events, self._dtc_of)
+        self.codes = by(self.dtcs, lambda c: next((ids.number(c.text(n)) for n in _CODES
                                                     if c.of(n)), None))  # fmt: skip
         self.blocked: dict[str, list[Inhibition]] = defaultdict(list)
         for one in self.inhibitions:
@@ -190,7 +190,7 @@ class Faults:
             return []
         # Some build tools have others
         others = self.kinds[field.kind.rpartition("/")[2]]
-        used = {text for one in others for text in _texts(one, field.column)}
+        used = {text for one in others for text in texts_of(one, field.column)}
         return [*field.standard.choices, *sorted(used - {*field.standard.choices})]
 
     def _reference(self) -> str:
@@ -250,7 +250,7 @@ class Faults:
             yield row
 
     def _cells(self, root: Container, group: str) -> dict[str, str]:
-        inside, found = _inside(root), {}
+        inside, found = parts_of(root), {}
         classes = {s: self._class_of(inside, s) for s in self.fields.shared if s.group == group}
         for one in self.fields.all:
             if one.group != group:
@@ -259,7 +259,7 @@ class Faults:
             if (
                 container
                 and container.kind == one.kind
-                and (texts := _texts(container, one.column))
+                and (texts := texts_of(container, one.column))
             ):
                 if self._is_reference(one.kind, one.column):
                     texts = [self._short(one, text) for text in texts]
@@ -360,7 +360,7 @@ class Faults:
             if self._is_reference(one.kind, one.column):
                 texts = [self._path(one.kind, one.column, text) for text in texts]
             elif self.edit.patterns.find(one.kind, one.column).dest == "ECUC-BOOLEAN-PARAM-DEF":
-                texts = [t.lower() if t.lower() in _BOOLEAN else t for t in texts]
+                texts = [t.lower() if t.lower() in BOOLEAN else t for t in texts]
             self.edit.check(one.kind, one.column, texts)
             if one.standard and one.standard.type == "e":
                 self._unusual(one, texts)
@@ -391,7 +391,7 @@ class Faults:
 
     def _put(self, container: Container, column: str, texts: list[str]) -> bool:
         old = self.set[container].get(column, [v.text for v in container.of(column)])
-        if _alike(old, texts):
+        if alike(old, texts):
             return False
         self.set[container][column] = texts
         return True
@@ -414,7 +414,7 @@ class Faults:
 
     def _put_all(self, root: Container, said: Row) -> bool:
         """The values of an event or a DTC that is there."""
-        inside, done = _inside(root), False
+        inside, done = parts_of(root), False
         self._check(root, said.needs)
         new: dict[Key, list[str]] = {}
         for (kind, at, column), texts in said.values.items():
@@ -436,7 +436,7 @@ class Faults:
 
     def _check(self, root: Container, needs: set[tuple[str, int]]) -> None:
         """What is not in the container has to be something that can be made in it."""
-        inside = _inside(root)
+        inside = parts_of(root)
         for kind, at in sorted(needs - inside.keys()):
             last = kind.rpartition("/")[2]
             if kind not in self.fields.creatable or (kind.rpartition("/")[0], 0) not in inside:
@@ -466,18 +466,18 @@ class Faults:
                 return True
             moved = base is not now
             if moved and now and not new:  # the other cells are still those of the old one
-                cells = {c: t for c, t in cells.items() if not _alike(_texts(now, c), t)}
+                cells = {c: t for c, t in cells.items() if not alike(texts_of(now, c), t)}
         elif new or now is None:
             base = self._closest(shared, cells, now)
         if base is None:
             return False
-        cells = {c: t for c, t in cells.items() if not _alike(_texts(base, c), t)}
+        cells = {c: t for c, t in cells.items() if not alike(texts_of(base, c), t)}
         self.wants[place, shared] = Want(shared, base, cells, None if new else now, name, give)
         return bool(cells) or moved or now is None
 
     def _closest(self, shared: Shared, cells: dict, now: Container | None) -> Container | None:
         def same(one: Container) -> tuple[int, bool, int]:
-            count = sum(_alike(_texts(one, c), t) for c, t in cells.items())
+            count = sum(alike(texts_of(one, c), t) for c, t in cells.items())
             return count, one is now, len(shared.users.get(one.path, ()))
 
         best = max(shared.classes, key=same, default=None)
@@ -511,7 +511,7 @@ class Faults:
         if any((place, shared) not in self.wants for place in shared.users.get(base.path, ())):
             return False
         # A new one that says nothing about it takes it as it is then
-        return all(_equal(w.cells, cells) or (w.before is None and not w.cells) for w in wants)
+        return all(equal(w.cells, cells) or (w.before is None and not w.cells) for w in wants)
 
     def _with(self, want: Want, made: dict[tuple, str]) -> str:
         """The container that has these values, or a new one."""
@@ -521,12 +521,12 @@ class Faults:
         for one in want.shared.classes:
             columns = {*values, *(v.column for v in one.values)}
             if one.kind == base.kind and all(
-                _alike(self._now(one, c), values.get(c, [])) for c in columns
+                alike(self._now(one, c), values.get(c, [])) for c in columns
             ):
                 return one.path
-        key = (base, tuple(sorted((c, tuple(map(_normal, t))) for c, t in want.cells.items())))
+        key = (base, tuple(sorted((c, tuple(map(normal, t))) for c, t in want.cells.items())))
         if key not in made:
-            path = made[key] = self._free(base, base.name)
+            path = made[key] = self.edit.numbered(base.parent.path, base.name, base.name)
             self._copy_with(base, path, {base.number: want.cells})
             what = ", ".join(f"{c} {' '.join(t)}" for c, t in want.cells.items())
             self.edit.notes.append(
@@ -536,7 +536,7 @@ class Faults:
         return made[key]
 
     def _now(self, container: Container, column: str) -> list[str]:
-        return self.set[container].get(column, _texts(container, column))
+        return self.set[container].get(column, texts_of(container, column))
 
     # DTCs
 
@@ -598,10 +598,10 @@ class Faults:
 
     def _without(self, said: Row, old: Container) -> Row:
         """Without what is only there because the list was made for another DTC."""
-        inside = _inside(old)
+        inside = parts_of(old)
         found = Row({
             (kind, at, column): texts for (kind, at, column), texts in said.values.items()
-            if not ((c := inside.get((kind, at))) and _alike(_texts(c, column), texts))
+            if not ((c := inside.get((kind, at))) and alike(texts_of(c, column), texts))
         })  # fmt: skip
         for shared in dict.fromkeys((*said.names, *said.cells)):
             now = self._class_of(inside, shared)
@@ -609,7 +609,7 @@ class Faults:
                 found.names[shared] = path
             cells = {
                 c: t for c, t in said.cells.get(shared, {}).items()
-                if not (now and _alike(_texts(now, c), t))
+                if not (now and alike(texts_of(now, c), t))
             }  # fmt: skip
             if cells:
                 found.cells[shared] = cells
@@ -639,7 +639,7 @@ class Faults:
     def _agree(self, name: str, column: str, texts: list[str], event: str) -> None:
         """Several events can have the same DTC, and then all rows have to say the same."""
         before, other = self.said.setdefault((name, column), (texts, event))
-        if not _alike(before, texts):
+        if not alike(before, texts):
             raise ToolError(f"“{name}” has another “{column}” in the row of “{other}”.")
 
     def _new_dtc(self, name: str, code: int | None, said: Row, event: str) -> str:
@@ -662,7 +662,7 @@ class Faults:
         return new.path
 
     def _put_new(self, new: New, said: Row) -> None:
-        inside = _inside(new.model)
+        inside = parts_of(new.model)
         self._check(new.model, said.needs)
         new.values |= said.values
         for shared in dict.fromkeys((*said.names, *said.cells)):
@@ -714,7 +714,7 @@ class Faults:
         in it, and most of the same values."""
         best, most = None, (-1, -1)
         for model in models:
-            inside = _inside(model)
+            inside = parts_of(model)
             absent = said.needs - inside.keys()
             if any(
                 kind not in self.fields.creatable or (kind.rpartition("/")[0], 0) not in inside
@@ -722,12 +722,12 @@ class Faults:
             ):
                 continue
             same = sum(
-                _alike(_texts(inside[kind, at], column), texts)
+                alike(texts_of(inside[kind, at], column), texts)
                 for (kind, at, column), texts in said.values.items() if (kind, at) in inside
             )  # fmt: skip
             for shared, cells in said.cells.items():
                 if now := self._class_of(inside, shared):
-                    same += sum(_alike(_texts(now, c), t) for c, t in cells.items())
+                    same += sum(alike(texts_of(now, c), t) for c, t in cells.items())
             if (-len(absent), same) > most or best is None:
                 best, most = model, (-len(absent), same)
         return best
@@ -744,7 +744,7 @@ class Faults:
 
     def _copy(self, new: New) -> None:
         own: dict[int, dict[str, list[str]]] = defaultdict(dict)
-        inside = _inside(new.model)
+        inside = parts_of(new.model)
         rest: dict[Key, list[str]] = {}
         for (kind, at, column), texts in new.values.items():
             if container := inside.get((kind, at)):
@@ -768,7 +768,7 @@ class Faults:
         self, root: Container, event: str, values: dict[Key, list[str]]
     ) -> list[tuple[Container, Fresh]]:  # fmt: skip
         """Containers that are not in an event yet, such as the one for a warning lamp."""
-        inside, found = _inside(root), []
+        inside, found = parts_of(root), []
         by_place: dict[tuple[str, int], dict[str, list[str]]] = defaultdict(dict)
         for (kind, at, column), texts in sorted(values.items(), key=lambda v: v[0][:2]):
             by_place[kind, at][column] = texts
@@ -917,25 +917,11 @@ class Faults:
         name = model.config.name
         for before, after in ((old, function), (model.events[0], events[0])):
             name = name.replace(before.rpartition("/")[2], after.rpartition("/")[2])
-        self._copy_with(model.config, self._free(model.config, name[:120]), own)
-
-    def _free(self, model: Container, name: str) -> str:
-        """A name with a number, if it does not say what it is for."""
-        parent = model.path.rpartition("/")[0]
-        if name != model.name and not self._taken(f"{parent}/{name}"):
-            return self.edit.free(parent, name)
-        stem, line = name, "_"
-        if name == model.name and (match := re.fullmatch(r"(.*?)(_?)\d+", name)):
-            stem, line = match.groups()
-        key = f"{parent}/{stem}{line}"
-        count = self.next.get(key, 1)
-        while self._taken(f"{key}{count}"):
-            count += 1
-        self.next[key] = count + 1
-        return self.edit.free(parent, f"{stem}{line}{count}")
-
-    def _taken(self, path: str) -> bool:
-        return path in self.edit.taken or bool(self.edit.at(path))
+        self._copy_with(
+            model.config,
+            self.edit.numbered(model.config.parent.path, name[:120], model.config.name),
+            own,
+        )
 
     def _unused(self) -> None:
         """DTCs that lost their last event."""
@@ -953,58 +939,6 @@ def _old(events: list[Container], dtcs: list[Container]) -> bool:
     return any(c.last == "DemDTCClass" for c in dtcs) or any(
         c.last == "DemEventClass" for e in events for c in e.children
     )
-
-
-def _inside(root: Container) -> dict[tuple[str, int], Container]:
-    """All containers of an event, by their kind. Several of a kind have a number too."""
-    count: Counter[str] = Counter()
-    found = {}
-    for one in root.all():
-        found[one.kind, count[one.kind]] = one
-        count[one.kind] += 1
-    return found
-
-
-def _texts(container: Container, column: str) -> list[str]:
-    return [v.text for v in container.of(column)]
-
-
-def _equal(a: dict[str, list[str]], b: dict[str, list[str]]) -> bool:
-    return a.keys() == b.keys() and all(_alike(texts, b[column]) for column, texts in a.items())
-
-
-def _normal(text: str) -> str:
-    return str(number) if (number := ids.number(text)) is not None else text
-
-
-def _name(container: Container) -> str:
-    return container.name
-
-
-def _by(containers: list[Container], key: Callable) -> dict:
-    found = defaultdict(list)
-    for container in containers:
-        found[key(container)].append(container)
-    return found
-
-
-def _alike(a: list[str], b: list[str]) -> bool:
-    return a == b or (len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b)))
-
-
-def _same(a: str, b: str) -> bool:
-    if a == b:
-        return True
-    if a.lower() in _BOOLEAN or b.lower() in _BOOLEAN:
-        words = _BOOLEAN | {"1": True, "0": False}
-        return words.get(a.lower(), a) == words.get(b.lower(), b)
-    one, other = ids.number(a), ids.number(b)
-    if one is not None and other is not None:
-        return one == other
-    try:
-        return float(a) == float(b)
-    except ValueError:
-        return False
 
 
 def _written(code: int, old: str) -> str:

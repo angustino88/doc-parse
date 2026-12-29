@@ -5,7 +5,7 @@ releases 4.0.3, 4.2.2 and R22-11. How a value is written is learned from the fil
 has it, see Patterns. Only for the others it comes from here.
 """
 
-from dataclasses import dataclass
+from app.arxml.standard import Attribute, attribute
 
 # After the name: its type, “!” if AUTOSAR wants it always, and the release if only one of 4.2.2 and
 # R22-11 has it.
@@ -190,38 +190,6 @@ SHARED = {
     "DemDTCAttributesRef", "DemObdDTCRef", "DemDebounceCounterBasedClassRef",
     "DemDebounceTimeBaseRef", "DemDebounceTimeBasedClassRef",
 }  # fmt: skip
-_DEST = {
-    "i": ("NUMERICAL", "INTEGER"), "f": ("NUMERICAL", "FLOAT"), "b": ("NUMERICAL", "BOOLEAN"),
-    "e": ("TEXTUAL", "ENUMERATION"), "s": ("TEXTUAL", "FUNCTION-NAME"),
-}  # fmt: skip
-
-
-@dataclass(frozen=True)
-class Attribute:
-    container: str
-    column: str
-    type: str
-    needed: bool
-    choices: tuple[str, ...]  # texts, or the kinds of container that a reference can go to
-    release: str  # “4.2” or “R22-11”, if only this one has it
-
-    @property
-    def reference(self) -> bool:
-        return self.type in "rc"
-
-    @property
-    def tag(self) -> str:
-        return "ECUC-REFERENCE-VALUE" if self.reference else f"ECUC-{self._dest[0]}-PARAM-VALUE"
-
-    @property
-    def dest(self) -> str:
-        if self.reference:
-            return "ECUC-CHOICE-REFERENCE-DEF" if self.type == "c" else "ECUC-REFERENCE-DEF"
-        return f"ECUC-{self._dest[1]}{'-DEF' if self.type == 's' else '-PARAM-DEF'}"
-
-    @property
-    def _dest(self) -> tuple[str, str]:
-        return _DEST[self.type]
 
 
 def _read(table: str) -> dict[str, list[Attribute]]:
@@ -232,15 +200,7 @@ def _read(table: str) -> dict[str, list[Attribute]]:
             container = line
             found[container] = []
         elif text := line.strip():
-            column, rest = text.split(" ", 1)
-            type, choices, more = rest[0], "", rest[1:]
-            if more.startswith("("):
-                choices, more = more[1:].split(")", 1)
-            release = more.replace("!", "").strip()
-            found[container].append(
-                Attribute(container, column, type, "!" in more, tuple(choices.split()),
-                          "" if release == "new" else release)
-            )  # fmt: skip
+            found[container].append(attribute(container, text.removesuffix(" new")))
     return found
 
 

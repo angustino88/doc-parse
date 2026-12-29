@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { call, search } from './api'
 import type { Hub } from './Arxml'
-import { type ArxmlColumn, type ArxmlRow, arxmlPath, changeArxml, hasBreak, lastOf, linesOf } from './arxml'
+import { type ArxmlColumn, type ArxmlRow, arxmlPath, changeArxml, hasBreak, lastOf, linesOf, releaseNote } from './arxml'
 import { ErrorText } from './ui'
 
 export interface Cell { anchor: HTMLElement; row: ArxmlRow; column: ArxmlColumn }
@@ -57,6 +57,7 @@ export function ValueEditor({ hub, cell, onClose }: { hub: Hub; cell: Cell; onCl
       <div className="value-body">
         {said.length > 0 ? <><p><strong className="good">✓ Changed.</strong> But look at this:</p>{said.map((note) => <p key={note} className="warned small wrap">{note}</p>)}</> : (
           <>
+            {!column.used && <p className="muted small">AUTOSAR has this{column.release && ` (${releaseNote(column.release)})`}, but nothing in your files yet. Look if your build tool knows it.</p>}
             <Field hub={hub} kind={row.kind} column={column} many={column.many || (values?.length ?? 0) > 1} text={text} onText={setText} onDone={submit} fixed={fixed} />
             {hub.edit && fixed && <p className="muted small">This value has several parts, so it can only be changed in the file.</p>}
             {!fixed && (

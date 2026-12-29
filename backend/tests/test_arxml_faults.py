@@ -30,12 +30,14 @@ def hub(arxml, client):  # noqa: F811
                 csv.writer(out := io.StringIO()).writerows(rows)
                 rows = out.getvalue().encode()
             name = "a.xlsx" if rows[:2] == b"PK" else "a.csv"
-            answer = client.post(f"{one.base}/faults", files={"file": (name, rows)}, data=form)
+            answer = client.post(
+                f"{one.base}/lists/faults", files={"file": (name, rows)}, data=form
+            )
             assert answer.status_code == status, answer.text
             return answer.json()
 
         def excel():
-            answer = client.get(f"{one.base}/faults/sheet")
+            answer = client.get(f"{one.base}/lists/faults/sheet")
             assert answer.status_code == 200, answer.text
             return answer.content
 
@@ -61,7 +63,7 @@ def blocks(one):
 
 def test_the_list_as_it_is(hub):
     one = hub()
-    about = one.get("/faults")
+    about = one.get("/lists/faults")
     counts = {"events": 8, "dtcs": 4, "functions": 4, "inhibitions": 6}
     assert {k: about[k] for k in counts} == counts
     data = one.excel()
@@ -257,7 +259,7 @@ def test_an_older_autosar(hub):
     }  # fmt: skip
     deep = f"{INHIBIT}/FiMInhEventId/FiMInhRefChoice/FiMInhChoiceDemRef"
     assert [r["values"] for r in one.rows(deep)] == [{"FiMInhEventRef": [f"{SET}/Event_3"]}] * 2
-    assert one.get("/faults")["inhibitions"] == 2
+    assert one.get("/lists/faults")["inhibitions"] == 2
 
 
 # All attributes of an event and of a DTC
@@ -305,7 +307,7 @@ def test_every_attribute_of_autosar(hub, old, event):
         files[DEM] = files[DEM][:at] + obd.encode() + files[DEM][at:]
     one = hub(old_files() if old else files)
     event = event or ("Event_1" if old else FIRST)
-    known = {a["name"]: a for a in one.get("/faults")["attributes"]}
+    known = {a["name"]: a for a in one.get("/lists/faults")["attributes"]}
     table, row, expected = dem.OLD if old else dem.NEW, {}, {}
     for number, name in enumerate(known):
         container, column = known[name]["container"], name.rpartition("/")[2]
@@ -315,7 +317,7 @@ def test_every_attribute_of_autosar(hub, old, event):
     if not old:
         row["DemObdDTCRef"] = "Obd_1"
     # Only what is for another way of debouncing is not possible for this event
-    missing = {a.container for c in one.get("/faults")["missing"] for a in table[c]}
+    missing = {a.container for c in one.get("/lists/faults")["missing"] for a in table[c]}
     assert missing <= {
         "DemDebounceTimeBase", "DemDebounceTimeBased", "DemDebounceTimeBaseClass",
         "DemDebounceTimeBasedClass", "DemCallbackGetFDC",
@@ -344,7 +346,7 @@ def test_every_attribute_of_autosar(hub, old, event):
 def test_a_column_for_each_attribute(hub, client):
     one = hub()
     few = load_workbook(io.BytesIO(one.excel())).worksheets[0][1]
-    many = client.get(f"{one.base}/faults/sheet", params={"all": "true"}).content
+    many = client.get(f"{one.base}/lists/faults/sheet", params={"all": "true"}).content
     names = [c.value for c in load_workbook(io.BytesIO(many)).worksheets[0][1]]
     assert {c.value for c in few} < set(names)
     assert {"DemIndicatorRef", "DemAgingCycleRef", "DemStorageConditionGroupRef"} <= set(names)
@@ -448,9 +450,9 @@ def test_another_dtc_in_a_list_from_here(hub):
 def test_without_dem(hub, client):
     files = {k: v for k, v in sample_files().items() if k not in (DEM, FIM)}
     one = hub(files)
-    assert one.get("/faults")["events"] == 0
+    assert one.get("/lists/faults")["events"] == 0
     one.give([["Event"], ["A"]], status=400)
-    assert client.get(f"{one.base}/faults/sheet").status_code == 404
+    assert client.get(f"{one.base}/lists/faults/sheet").status_code == 404
 
 
 @pytest.mark.parametrize(("text", "code"), [

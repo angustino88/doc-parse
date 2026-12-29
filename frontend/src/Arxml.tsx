@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { call, type Project } from './api'
-import { type ArxmlKind, arxmlPath, foldersOf, type Overview, shownNumber } from './arxml'
+import { type ArxmlKind, arxmlPath, foldersOf, type ListName, type Overview, shownNumber } from './arxml'
 import { ArxmlChanges } from './ArxmlChanges'
-import { ArxmlFaults } from './ArxmlFaults'
+import { ArxmlList, LISTS } from './ArxmlList'
 import { ArxmlNetwork } from './ArxmlNetwork'
 import { useWriter } from './ArxmlSave'
 import { ArxmlTable } from './ArxmlTable'
@@ -43,7 +43,7 @@ export function ArxmlPage({ route, project }: { route: Route; project: Project }
         {route.view === 'table' ? (kind ? <ArxmlTable key={kind.kind} hub={hub} route={route} kind={kind} /> : <p className="empty">There are no such containers in these files.</p>)
           : route.view === 'changes' ? <ArxmlChanges hub={hub} />
           : route.view === 'network' ? <ArxmlNetwork hub={hub} />
-          : route.view === 'faults' ? <ArxmlFaults hub={hub} />
+          : Object.hasOwn(LISTS, route.view) ? <ArxmlList key={route.view} hub={hub} list={route.view as ListName} />
           : <Home hub={hub} />}
       </main>
     </div>
@@ -82,8 +82,14 @@ function Side({ hub, route }: { hub: Hub; route: Route }) {
       <div className="scroll">
         {page('overview', 'Overview', data.twice.length > 0 && <span className="badge" title="Numbers that are there twice">{plural(data.twice.length, 'number')} twice</span>)}
         {page('changes', 'Changed here', waiting > 0 && <span className="badge">{plural(waiting, 'file')}</span>)}
-        {hub.edit && page('faults', 'Fault list for Dem and FiM')}
-        {hub.edit && page('network', 'From a DBC file')}
+        {hub.edit && <>
+          <h3>Lists</h3>
+          {page('faults', 'Faults (Dem and FiM)')}
+          {page('blocks', 'Blocks (NvM)')}
+          {page('dids', 'DIDs (Dcm)')}
+          {page('routines', 'Routines (Dcm)')}
+          {page('network', 'From a DBC file')}
+        </>}
         <h3>Containers</h3>
         {data.kinds.length > 12 && <input type="search" className="kind-filter" aria-label="Find a kind of container" placeholder="Find a kind of container" value={text} onChange={(e) => setText(e.target.value)} />}
         {modules.map(([module, kinds]) => {
@@ -134,7 +140,7 @@ function Home({ hub }: { hub: Hub }) {
         <>
           <p className="muted">Change the configuration here, and generate the code from it with your own build tool. Each change leaves all other lines of a file as they are.</p>
           <ol className="way-round">
-            <li><strong>Change</strong><span>Open a kind of container on the left and click a value. Or change many at once in Excel{edit ? <>, with a <a href={link('faults')}>fault list</a>, or from a <a href={link('network')}>DBC file</a></> : ''}.</span></li>
+            <li><strong>Change</strong><span>Open a kind of container on the left and click a value. Or change many at once in Excel{edit ? <>, with a list of <a href={link('faults')}>faults</a>, <a href={link('blocks')}>NvM blocks</a>, <a href={link('dids')}>DIDs</a> or <a href={link('routines')}>routines</a>, or from a <a href={link('network')}>DBC file</a></> : ''}.</span></li>
             <li><strong>Save to your PC</strong><span><a href={link('changes')}>Look at what changed</a>, and write it into your folder.</span></li>
             <li><strong>Generate</strong><span>Start your build tool as always.</span></li>
             <li><strong>Refresh</strong><span>Click it at the top. <strong>What changed</strong> next to it shows what your change did to the code.</span></li>

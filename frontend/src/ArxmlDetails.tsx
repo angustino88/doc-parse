@@ -21,6 +21,8 @@ export function ArxmlDetails({ hub, path, file, onClose }: { hub: Hub; path: str
   if (!found.data) return <aside className="details">{found.error ? <><ErrorText error={found.error} /><button onClick={onClose}>Close</button></> : <Loading small text="Opening the container" />}</aside>
   const row = found.data
   const set = row.columns.filter((c) => row.values[c.name]), unset = row.columns.filter((c) => !row.values[c.name])
+  const known = new Set(hub.data.kinds.map((k) => k.kind))
+  const here = row.possible.filter((k) => known.has(k)), fresh = row.possible.filter((k) => !known.has(k))
   const canMove = hub.edit && !row.module
   return (
     <aside className="details arxml-details" aria-label="Details of the container">
@@ -44,7 +46,10 @@ export function ArxmlDetails({ hub, path, file, onClose }: { hub: Hub; path: str
         {row.parent && <p>In <a href={hub.link('table', { kind: row.parent_kind, at: row.parent, file: row.file })}>{lastOf(row.parent)}</a></p>}
         {row.children.length > 0 && <><h3>In it</h3><ul>{row.children.map((c) => <li key={c.kind}><a href={hub.link('table', { kind: c.kind, under: row.path })}>{lastOf(c.kind)}</a> <span className="muted">{number(c.count)}</span></li>)}</ul></>}
         {hub.edit && row.possible.length > 0 && (
-          <select aria-label="Add a container" value="" onChange={(e) => setDialog(e.target.value)}><option value="">Add a container…</option>{row.possible.map((k) => <option key={k} value={k}>{lastOf(k)}</option>)}</select>
+          <select aria-label="Add a container" value="" onChange={(e) => setDialog(e.target.value)}><option value="">Add a container…</option>
+            {here.map((k) => <option key={k} value={k}>{lastOf(k)}</option>)}
+            {fresh.length > 0 && <optgroup label="Not used yet">{fresh.map((k) => <option key={k} value={k}>{lastOf(k)}</option>)}</optgroup>}
+          </select>
         )}
         <h3>Used by</h3>
         {row.uses_total ? <ul>{row.uses.slice(0, 30).map((u, i) => <li key={i}>{u.path ? <a href={hub.link('table', { kind: u.kind, at: u.path, file: u.file })}>{lastOf(u.path)}</a> : fileName(u.file)} <span className="muted small">{u.column}</span></li>)}</ul> : <p className="muted">Nothing in these files refers to it.</p>}
