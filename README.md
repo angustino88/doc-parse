@@ -4,9 +4,15 @@ A web tool around the configuration of an AUTOSAR basic software. It changes the
 from a DBC file. Your build tool generates the code from them. Then it shows what the change did to the code (C files,
 headers and CSV), to review it and to make documents from it: Excel, Word and JSON.
 
+The first page has the two tools. Choose one there, then load or open a project. Both work on the same project, and the
+switch at its top goes from one to the other:
+
+- **Doc Parse** reviews the generated code, and makes documents from it.
+- **ARXML Generator** changes the ARXML files, and makes new events, DTCs, DIDs, routines, NvM blocks and CAN messages.
+
 | To | Use |
 |---|---|
-| Change the configuration | **ARXML** at the top of a project: all containers as tables, see [Change the ARXML](#change-the-arxml) |
+| Change the configuration | **ARXML Generator**: all containers as tables, see [Change the ARXML](#change-the-arxml) |
 | Review a change | **Changes**: two uploads or two variants, by object, by line of code, and by setting |
 | Review the source | **Source code**: all files, a search in all of them, and a way from a line to its event, DTC or signal |
 | See what hangs together | **Graph**: an event with its DTC and the functions that it blocks, or a CAN message with its signals, as a drawing |
@@ -149,7 +155,7 @@ under **Notes**.
 
 ## Change the ARXML
 
-Click **ARXML** at the top of a project. It has every container of every module, such as all `ComSignal`, as a table.
+Choose **ARXML Generator** on the first page, or at the top of a project. It has every container of every module, such as all `ComSignal`, as a table.
 A folder with only ARXML files works too, before there is any code.
 
 This is the same for all modules, such as Com, CanIf, PduR, Dem, FiM, NvM and Dcm. Some ways are for some of them only: the

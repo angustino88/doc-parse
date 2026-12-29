@@ -9,6 +9,7 @@ import { ARXML, go, href, type Route } from './route'
 import { NoAccess } from './Sharing'
 import { remember } from './spaces'
 import { from } from './Start'
+import { rememberTool, toolHref, TOOLS } from './tools'
 import { ErrorText } from './ui'
 import { VariantPage } from './VariantPage'
 import { Versions } from './Versions'
@@ -47,6 +48,9 @@ export function ProjectPage({ route }: { route: Route }) {
   const onlyArxml = status === 'ready' && !variants.length
   useEffect(() => { if (!route.variant && onlyArxml) go(href(id, ARXML), true) }, [route.variant, onlyArxml, id])
 
+  // While a repository is loaded or an archive opened, some of the ARXML files are still missing
+  const filesThere = status === 'ready' || variants.length > 0
+
   if (project.error instanceof ApiError && project.error.status === 404) return <NoAccess what="this project" of={{ project_id: id }} />
   if (project.error) return <main className="center"><ErrorText error={project.error} /><a href={href()}>All projects</a></main>
   if (!project.data) return <Loading text="Opening the project" />
@@ -54,7 +58,7 @@ export function ProjectPage({ route }: { route: Route }) {
   return (
     <>
       <Head project={project.data} route={route} />
-      {route.variant === ARXML ? <ArxmlPage key={id} route={route} project={project.data} />
+      {route.variant === ARXML && filesThere ? <ArxmlPage key={id} route={route} project={project.data} />
         : chosen?.status === 'ready'
         ? <VariantPage key={chosen.id} route={route} project={project.data} variant={chosen} />
         : <NotReady project={project.data} variant={chosen} />}
@@ -70,9 +74,11 @@ function Head({ project, route }: { project: Project; route: Route }) {
     <>
       <span className="name project-name" title={from(project)}>{project.name}</span>
       {project.role === 'view' && <span className="tag">View only</span>}
-      <nav className="parts-switch" aria-label="Parts of the project">
-        <a href={href(project.id, project.variants.find((v) => v.status === 'ready')?.id)} aria-current={route.variant !== ARXML || undefined}>Code</a>
-        <a href={href(project.id, ARXML)} aria-current={route.variant === ARXML || undefined}>ARXML</a>
+      <nav className="parts-switch" aria-label="Tool">
+        {project.status === 'ready' && !project.variants.length
+          ? <a aria-disabled title="There is no generated code in this project yet">{TOOLS.code.name}</a>
+          : <a href={toolHref('code', project.id, project.variants.find((v) => v.status === 'ready')?.id)} aria-current={route.variant !== ARXML || undefined} title={TOOLS.code.short} onClick={() => rememberTool('code')}>{TOOLS.code.name}</a>}
+        <a href={toolHref('arxml', project.id)} aria-current={route.variant === ARXML || undefined} title={TOOLS.arxml.short} onClick={() => rememberTool('arxml')}>{TOOLS.arxml.name}</a>
       </nav>
       {project.variants.length > 0 && route.variant !== ARXML && (
         <select aria-label="Variant" value={route.variant ?? ''}

@@ -8,6 +8,7 @@ import { Loading } from './Muncher'
 import { go, href } from './route'
 import { AccessRequests, NoAccess, ProjectDialog, SpaceDialog, SpaceMenu, useSpaces } from './Sharing'
 import { currentOf, EVERYONE, inSpace, remember, remembered } from './spaces'
+import { readTool, rememberTool, type Tool, toolHref, TOOLS } from './tools'
 import { Dialog, ErrorText, number, plural } from './ui'
 
 interface Info { github_hosts: string[]; max_upload_bytes: number }
@@ -19,6 +20,8 @@ export function Start({ at }: { at?: string }) {
   const spaces = useSpaces(chosen)
   const local = useAlone()
   const [sharing, setSharing] = useState(false)
+  const [tool, setTool] = useState(readTool)
+  const choose = (next: Tool) => { setTool(next); rememberTool(next) }
   const all = spaces.data
   const current = all && currentOf(all, chosen)
   const own = current && current !== EVERYONE ? current : null
@@ -35,7 +38,16 @@ export function Start({ at }: { at?: string }) {
     <main className="start">
       <div className="intro">
         <h1>Change and review BSW configuration</h1>
-        <p className="muted">Reads the C, header, CSV and ARXML files of a generated AUTOSAR basic software. See what changed between two versions, read the source with the meaning of each line, look up any event, DTC or signal, or download it all as Excel, Word or JSON. Change the ARXML files here too, by hand, with Excel or from a DBC file, and generate the code from them with your build tool.</p>
+        <p className="muted">Choose a tool, then load or open a project. Both tools work on the same project, and you can switch between them at its top.</p>
+      </div>
+      <div className="tool-cards" role="group" aria-label="Tool">
+        {(Object.keys(TOOLS) as Tool[]).map((key) => (
+          <button key={key} aria-pressed={tool === key} onClick={() => choose(key)}>
+            <span className="tool-name">{TOOLS[key].name}{tool === key && <span className="tool-chosen">✓ Chosen</span>}</span>
+            <strong>{TOOLS[key].short}</strong>
+            <span className="muted">{TOOLS[key].says}</span>
+          </button>
+        ))}
       </div>
       <AccessRequests />
       <div className="space-bar">
@@ -44,14 +56,14 @@ export function Start({ at }: { at?: string }) {
         {own && <button onClick={() => setSharing(true)}>{local ? 'Edit' : own.role === 'owner' ? 'Share' : 'People'}</button>}
         {own && !own.mine && <span className="muted small">of {own.owner}{own.role === 'view' && ', view only'}</span>}
       </div>
-      {own && own.role !== 'view' && <div className="ways"><Upload key={own.id} space={own.id} /><Repository space={own.id} /></div>}
-      <Projects key={own?.id ?? EVERYONE} all={all} current={current} />
+      {own && own.role !== 'view' && <div className="ways"><Upload key={own.id} space={own.id} tool={tool} /><Repository space={own.id} tool={tool} /></div>}
+      <Projects key={own?.id ?? EVERYONE} all={all} current={current} tool={tool} />
       {sharing && own && <SpaceDialog key={`people ${own.id}`} space={own} onClose={() => setSharing(false)} />}
     </main>
   )
 }
 
-function Upload({ space }: { space: string }) {
+function Upload({ space, tool }: { space: string; tool: Tool }) {
   const info = useQuery({ queryKey: ['info'], queryFn: () => call<Info>('/info'), staleTime: Infinity })
   const [over, setOver] = useState(false)
   const [sent, setSent] = useState<{ part: number; files: number } | null>(null)
@@ -81,7 +93,7 @@ function Upload({ space }: { space: string }) {
       await call(`/projects/${project.id}/start`, 'POST')
       const kept = await folder?.catch(() => null)
       if (kept) await rememberFolder(project.id, kept)
-      go(href(project.id))
+      go(toolHref(readTool(), project.id)) // it can be chosen while the files are sent
     } catch (problem) {
       if (project) call(`/projects/${project.id}`, 'DELETE').catch(() => {}) // half an upload is of no use
       if ((problem as Error).name !== 'AbortError') setError(problem)
@@ -108,7 +120,9 @@ function Upload({ space }: { space: string }) {
         </Loading>
       ) : (
         <>
-          <p>Drop a folder or an archive here, or choose one. The folder should have <code>gen</code> in it, and the headers next to it.</p>
+          <p>Drop a folder or an archive here, or choose one. {tool === 'arxml'
+            ? <>The folder should have the ARXML files in it, for example <code>cfg</code>. With <code>gen</code> in it too, you see later what your change did to the code.</>
+            : <>The folder should have <code>gen</code> in it, and the headers next to it.</>}</p>
           <div className="buttons">
             <Choose label="Choose a folder" folder onChosen={upload} />
             <Choose label="Choose an archive" onChosen={upload} />
@@ -140,7 +154,7 @@ function Choose({ label, folder, onChosen }: { label: string; folder?: boolean; 
   )
 }
 
-function Repository({ space }: { space: string }) {
+function Repository({ space, tool }: { space: string; tool: Tool }) {
   const info = useQuery({ queryKey: ['info'], queryFn: () => call<Info>('/info'), staleTime: Infinity })
   const [address, setAddress] = useState('')
   const [ref, setRef] = useState('')
@@ -148,7 +162,7 @@ function Repository({ space }: { space: string }) {
   const [token, setToken] = useState('')
   const load = useMutation({
     mutationFn: () => call<Project>(`/projects/github${search({ workspace: space })}`, 'POST', { address, ref, folder, token }),
-    onSuccess: (project) => go(href(project.id)),
+    onSuccess: (project) => go(toolHref(tool, project.id)),
   })
   const submit = (event: FormEvent) => { event.preventDefault(); load.mutate() }
   const hosts = info.data?.github_hosts ?? ['github.com']
@@ -179,7 +193,7 @@ function Repository({ space }: { space: string }) {
 
 const WORDS = { uploading: 'Upload not complete', working: 'Being read', ready: 'Ready', failed: 'Failed' }
 
-function Projects({ all, current }: { all: Workspace[]; current: Workspace | typeof EVERYONE }) {
+function Projects({ all, current, tool }: { all: Workspace[]; current: Workspace | typeof EVERYONE; tool: Tool }) {
   const client = useQueryClient()
   const local = useAlone()
   const space = current === EVERYONE ? null : current
@@ -190,7 +204,7 @@ function Projects({ all, current }: { all: Workspace[]; current: Workspace | typ
     select: (found) => found.filter((p) => inSpace(p, current, all)),
     refetchInterval: ({ state }) => (state.data?.some((p) => p.status === 'working') ? 1000 : false),
   })
-  const example = useMutation({ mutationFn: () => call<Project>(`/projects/example${search({ workspace: space?.id })}`, 'POST'), onSuccess: (project) => go(href(project.id)) })
+  const example = useMutation({ mutationFn: () => call<Project>(`/projects/example${search({ workspace: space?.id })}`, 'POST'), onSuccess: (project) => go(toolHref(tool, project.id)) })
   const [deleting, setDeleting] = useState<Project | null>(null)
   const [sharing, setSharing] = useState('')
   const shared = projects.data?.find((p) => p.id === sharing)
@@ -203,7 +217,7 @@ function Projects({ all, current }: { all: Workspace[]; current: Workspace | typ
   })
   return (
     <section className="projects">
-      <div className="tools"><h2>Projects</h2><span className="spacer" />
+      <div className="tools"><h2>Projects</h2><span className="muted">open in {TOOLS[tool].name}</span><span className="spacer" />
         {(projects.data?.length ?? 0) > 1 && (pair.length === 2 ? <a className="button primary" href={compareHref(pair[0]!, pair[1]!)}>Compare these two</a> : <span className="muted small">Tick two to compare them</span>)}
         {space && space.role !== 'view' && <button disabled={example.isPending} onClick={() => example.mutate()}>Try the example</button>}</div>
       <ErrorText error={projects.error ?? example.error} />
@@ -216,7 +230,7 @@ function Projects({ all, current }: { all: Workspace[]; current: Workspace | typ
             {projects.data.map((p) => (
               <tr key={p.id}>
                 <td className="tick"><input type="checkbox" aria-label={`Compare ${p.name}`} disabled={!ready(p).length} checked={picked.includes(p.id)} onChange={() => pick(p.id)} /></td>
-                <td><a href={href(p.id)}>{p.name}</a>{p.shared && space && <> <span className="tag" title="Everybody who signs in can view it">For everyone</span></>}</td>
+                <td><a href={toolHref(tool, p.id)}>{p.name}</a>{p.shared && space && <> <span className="tag" title="Everybody who signs in can view it">For everyone</span></>}</td>
                 <td className="muted">{from(p)}{!alone && p.added_by && ` by ${p.added_by}`}</td>
                 <td>{p.variants.map((v) => v.name).join(', ')}</td>
                 <td className="muted">{new Date(loaded(p)).toLocaleString()}</td>
