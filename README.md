@@ -190,7 +190,9 @@ too, with only the columns that you want to change. Before anything changes, the
 
 **One Excel file for the project.** Under **Lists**, **All in one Excel file** gives you a file with what is in the
 configuration now, to change and to add to: a guide, and a sheet for events and DTCs, DIDs, routines and NvM blocks. There is also a
-file for each of them alone. Fill it in, load it on the same page, look at what will change, and take it over.
+file for each of them alone. Fill it in, load it on the same page, look at what will change, and take it over. To see
+one that is filled in, open [`examples/project-lists.xlsx`](examples/project-lists.xlsx). It is for the invented example
+project, and can be loaded there. For your own project, download it from the page, because it then has your containers.
 
 | Sheet | One row is | It makes |
 |---|---|---|

@@ -3,6 +3,7 @@
 import csv
 import io
 import re
+from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
@@ -361,6 +362,21 @@ def test_sheets_that_are_not_there(forms, client):
     assert "Events and DTCs" not in old.form().sheetnames
     assert [x["list"] for x in old.get("/lists/project")["lists"]] == ["dids", "routines", "blocks"]
     assert client.get(f"{old.base}/lists/faults/form").status_code == 404
+
+
+def test_the_example_in_the_repository(forms):
+    """It has to fit to the example project, and to the columns that a form has now."""
+    file = Path(__file__).parents[2] / "examples/project-lists.xlsx"
+    one, book = forms(), load_workbook(file)
+    now = one.form()
+    for sheet in now.worksheets[1:5]:
+        assert titles(book[sheet.title]) == titles(sheet)
+    plan = one.take(book)
+    assert states(plan) == dict.fromkeys((
+        "OilPressure_Low", "OilTemp_SensorLost", "DID_OilState", "DID_OilLimit",
+        "RID_OilPumpTest", "NvM_OilLimit",
+    ), "new")  # fmt: skip
+    assert not [note for note in plan["notes"] if "changed after" in note or "Left out" in note]
 
 
 def test_titles_and_values_from_before(forms):
