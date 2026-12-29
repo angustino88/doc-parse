@@ -1,23 +1,27 @@
 /** Folders on this PC that the browser may read again, so that a project can be refreshed from them. */
 
+import { type ArxmlFile, placesIn } from './arxml'
 import { isUseful, type Picked, SKIPPED } from './files'
+import { checksum } from './sync'
+
+type Mode = 'read' | 'readwrite'
 
 // Only Chrome and Edge have these, and only on localhost or with HTTPS
 declare global {
-  interface Window { showDirectoryPicker?: (options?: { id?: string; mode?: 'read' }) => Promise<FileSystemDirectoryHandle> }
+  interface Window { showDirectoryPicker?: (options?: { id?: string; mode?: Mode }) => Promise<FileSystemDirectoryHandle> }
   interface DataTransferItem { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> }
   interface FileSystemDirectoryHandle {
-    queryPermission?: (options: { mode: 'read' }) => Promise<PermissionState>
-    requestPermission?: (options: { mode: 'read' }) => Promise<PermissionState>
+    queryPermission?: (options: { mode: Mode }) => Promise<PermissionState>
+    requestPermission?: (options: { mode: Mode }) => Promise<PermissionState>
   }
 }
 
 export const canKeep = () => !!window.showDirectoryPicker
 
 /** Null: somebody closed the window without a choice. */
-export async function pickFolder(): Promise<FileSystemDirectoryHandle | null> {
+export async function pickFolder(mode: Mode = 'read'): Promise<FileSystemDirectoryHandle | null> {
   try {
-    return await window.showDirectoryPicker!({ id: 'code', mode: 'read' })
+    return await window.showDirectoryPicker!({ id: 'code', mode })
   } catch (problem) {
     if ((problem as Error).name === 'AbortError') return null
     throw problem
@@ -39,6 +43,40 @@ export async function filesOf(folder: FileSystemDirectoryHandle): Promise<Picked
   }
   await walk(folder, folder.name)
   return found
+}
+
+async function findFile(folder: FileSystemDirectoryHandle, path: string): Promise<FileSystemFileHandle | null> {
+  for (const place of placesIn(folder.name, path)) {
+    try {
+      let at = folder
+      for (const part of place.slice(0, -1)) at = await at.getDirectoryHandle(part)
+      return await at.getFileHandle(place.at(-1)!)
+    } catch (problem) {
+      if (!['NotFoundError', 'TypeMismatchError'].includes((problem as Error).name)) throw problem
+    }
+  }
+  return null
+}
+
+/**
+ * Writes changed files into the folder on this PC. First it looks at all of them: if one is not as the server knows it,
+ * somebody changed it there, and nothing at all is written.
+ */
+export async function writeFiles(folder: FileSystemDirectoryHandle, files: ArxmlFile[], load: (file: ArxmlFile) => Promise<Blob>): Promise<void> {
+  const found: { file: ArxmlFile; handle: FileSystemFileHandle }[] = []
+  for (const file of files) {
+    const handle = await findFile(folder, file.path)
+    if (!handle) throw new Error(`“${file.path}” is not in the folder “${folder.name}”. Choose the folder that this project is from.`)
+    const now = await checksum(await handle.getFile())
+    if (now !== file.sum && !file.expected.includes(now ?? '')) throw new Error(`“${file.path}” was changed on this PC meanwhile, so nothing was written. Refresh first, and then choose which one counts.`)
+    if (now !== file.sum) found.push({ file, handle })
+  }
+  const data = await Promise.all(found.map(({ file }) => load(file)))
+  for (const [i, { handle }] of found.entries()) {
+    const out = await handle.createWritable()
+    await out.write(data[i]!)
+    await out.close()
+  }
 }
 
 // The browser can store the way to a folder, but only in a database

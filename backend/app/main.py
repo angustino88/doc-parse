@@ -30,6 +30,7 @@ from app import (
     workspaces,
 )  # fmt: skip
 from app.access import CurrentUser, Db, may_edit
+from app.arxml import api as arxml
 from app.config import get_settings
 from app.errors import ToolError
 from app.export import Selection, changes, excel, json_file, word
@@ -622,5 +623,6 @@ def _document(write: Callable[[Path], None], kind: str, name: str) -> FileRespon
 
 # For every endpoint of these routers, so a new one cannot be public by accident
 app.include_router(router, prefix="/api/v1", dependencies=access.SIGNED_IN)
+app.include_router(arxml.router, prefix="/api/v1", dependencies=access.SIGNED_IN)
 app.include_router(access.router, prefix="/api/v1", dependencies=access.SIGNED_IN)
 app.include_router(access.login_router, prefix="/api/v1", dependencies=[access.SAME_ORIGIN])

@@ -1,10 +1,18 @@
 # Doc Parse
 
-A web tool to review the generated configuration of an AUTOSAR basic software (C files, headers, CSV and
-ARXML), and to make documents from it: Excel, Word and JSON.
+A web tool around the configuration of an AUTOSAR basic software. It changes the ARXML files, by hand, with Excel or
+from a DBC file. Your build tool generates the code from them. Then it shows what the change did to the code (C files,
+headers and CSV), to review it and to make documents from it: Excel, Word and JSON.
+
+The first page has the two tools. Choose one there, then load or open a project. Both work on the same project, and the
+switch at its top goes from one to the other:
+
+- **Doc Parse** reviews the generated code, and makes documents from it.
+- **ARXML Generator** changes the ARXML files, and makes new events, DTCs, DIDs, routines, NvM blocks and CAN messages.
 
 | To | Use |
 |---|---|
+| Change the configuration | **ARXML Generator**: all containers as tables, see [Change the ARXML](#change-the-arxml) |
 | Review a change | **Changes**: two uploads or two variants, by object, by line of code, and by setting |
 | Review the source | **Source code**: all files, a search in all of them, and a way from a line to its event, DTC or signal |
 | See what hangs together | **Graph**: an event with its DTC and the functions that it blocks, or a CAN message with its signals, as a drawing |
@@ -145,6 +153,130 @@ Load the headers of the static code too if you have them: they have the names of
 values of many constants. Without them, the names come from the comments, and what is missing is listed
 under **Notes**.
 
+## Change the ARXML
+
+Choose **ARXML Generator** on the first page, or at the top of a project. It has every container of every module, such as all `ComSignal`, as a table.
+A folder with only ARXML files works too, before there is any code.
+
+This is the same for all modules, such as Com, CanIf, PduR, Dem, FiM, NvM and Dcm. Some ways are for some of them only: the
+**lists** of events and DTCs (Dem and FiM), DIDs and routines (Dcm) and blocks (NvM), and the DBC file for the CAN messages.
+
+1. **Change** a value with a click, or many at once.
+2. **Save to my PC** writes the changed files into your folder. **Changed here** shows before what is different.
+3. **Generate** the code with your build tool, as always, for example with ISOLAR or the BCT. The tool does not start it.
+4. **Refresh** loads the new code. **What changed** next to it shows what your change did.
+
+| To | Use |
+|---|---|
+| Change a value | Click it. The values that the others of its kind have are there to choose, and for a reference the containers that it can go to |
+| Change many | Tick the rows, **Set a value**. Or **Excel and CSV**: download the table, change it, and load it again |
+| Rename | Click the name, **Rename**. All references to it in the files change too |
+| Copy, delete, make a new one | Click the name, or **New** above the table. Deleting can also delete the references to it |
+| Take something back | **Changed here**, **Take back**, for the last 30 steps. **Discard all** goes back to the files of the PC |
+
+- **Only what you change is different in a file.** Comments, order and spaces of all the rest stay as they are, so the
+  difference in git is small.
+- **Several variants** can have containers with the same path. Choose a folder at the top left, and names and references
+  are only looked up in it.
+- **Chrome and Edge** can write into the folder, on `localhost` or with HTTPS. In other browsers, **Save to my PC** gives a
+  ZIP file with the same folders.
+- **If a file was also changed on the PC**, nothing is overwritten. Refresh, and choose which of the two counts.
+- Everybody with **Can edit** changes the same files. What is not on a PC yet is there for all of them.
+
+**Excel and CSV.** The first row has the names of the columns, and one of them is `Name`. So a list of your own works
+too, with only the columns that you want to change. Before anything changes, the page shows what will.
+
+- An empty cell deletes the value. A column that is not there changes nothing.
+- A new name makes a new container, not another name for the old one.
+- A container inside another one says in `Parent` where it is. Both can be new: a Dem event with its debouncing, or a DID
+  with its signal and its data. For this, download **all of** the module, and add a row in each of the sheets. The page
+  says if something is missing that all others of the kind have.
+- A container that is not in the file stays, unless you tick **Delete the containers that are not in the file**.
+- Several values, such as the signals of an I-PDU, are in one cell, one in each line.
+
+**One Excel file for the project.** Under **Lists**, **All in one Excel file** gives you a file with what is in the
+configuration now, to change and to add to: a guide, and a sheet for events and DTCs, DIDs, routines and NvM blocks. There is also a
+file for each of them alone. Fill it in, load it on the same page, look at what will change, and take it over. To see
+one that is filled in, open [`examples/project-lists.xlsx`](examples/project-lists.xlsx). It is for the invented example
+project, and can be loaded there. For your own project, download it from the page, because it then has your containers.
+
+| Sheet | One row is | It makes |
+|---|---|---|
+| **Events and DTCs** | An event with its DTC, debouncing, confirmation and aging, indicator, freeze frame, and the FIDs that it inhibits | `DemEventParameter`, `DemDTC` with its attributes, `FiMFID`, `FiMInhibitionConfiguration` |
+| **DIDs** | A signal of a DID, with its place, its functions, and who can read and write it | `DcmDspDid`, `DcmDspData`, `DcmDspDidInfo` |
+| **Routines** | A parameter of a routine, with its functions and sessions | `DcmDspRoutine` with start, stop and results, `DcmDspCommonAuthorization` |
+| **NvM blocks** | A block, with its size, CRC, when it is read and written, and its place in Fee or Ea | `NvMBlockDescriptor` |
+
+- **Dark titles** are needed for a new one. The cell is red as long as it is empty. All others can stay empty, and are then as
+  in the most similar one that is there, or as in the one in **Same as**. Above each title is what to write, and its comment
+  has the name in AUTOSAR.
+- **All attributes** of AUTOSAR for an event, a DID, a routine or a block are in the sheet. Those that few projects need are
+  folded: click the **+** above **Same as**. The comment of a title says if your files do not use it yet, and then look if your
+  build tool knows it. Only which container several share, such as `DcmDspDidInfoRef`, is not a column. It follows from the
+  values. The bits of a mask to control a DID (`DcmDspDidControlEnableMask`) are only in the list under **For experts**.
+- **Another debounce counter class** brings its own thresholds and step sizes. Those that are still in the row do not count, unless you change
+  them too.
+- **Cells with a choice** have a list to click on, with the containers and values of your files.
+- **Titles and values** are the terms of AUTOSAR without their prefix: `DemDebounceBehavior` is **Debounce behavior**, and
+  `DEM_DEBOUNCE_FREEZE` is `FREEZE`. The full names can be written too.
+- **Byte position and length** are in bytes, or `12 bit`.
+- **Sessions** have a column each, such as `Read: Extended`. An `x` means possible. Below `All`, no session is checked.
+- **Several signals or parameters** have a row each. In the rows below the first one, DID and name can be empty.
+- **Several values** are in one cell, one in each line or with commas. `-` takes a value away.
+- **The description** is the one of the container in the ARXML file (`DESC`). Your AUTOSAR editor has it too.
+
+**A list of your own**, as Excel or CSV, works too if its titles are the same. Rows above the titles are no problem, and
+columns that the tool does not know are left out. A list with names of AUTOSAR as titles works as well: `DemOperationCycleRef`
+or `NvMRomBlockDataAddress`, also next to the ones of the sheet. On the page of each list, **For experts** has all attributes that
+AUTOSAR 4.0.3, 4.2.2 and R22-11 have for it, and those that only your build tool has, if one of your files uses them. What
+nothing uses yet is written as in the standard, and only your build tool can say if it knows it. If two containers have an
+attribute with the same name, the column is `Container/Attribute`.
+
+What happens with a list:
+
+- An empty cell leaves a value as it is, and what is not in the list stays. Only an event with no DTC code and no DTC name has no
+  DTC, and one with no FIDs has no inhibition.
+- What is new is a copy of one that is there, with the next free ID. For Dem and FiM, at least one event, one DTC and one
+  inhibition have to be there. DIDs, routines and blocks are made from what the standard says if there is none. Functions, RAM
+  and ROM addresses and the block in Fee or Ea are not copied, because two with the same one would be wrong. The page lists
+  where they are missing.
+- With only a DTC code, the DTC with this code is taken. If there is none, the event's own DTC gets the code if no other event
+  has it, or else a new DTC is made. Several events can have the same DTC, and then their rows have to say the same about it.
+- Several DTCs, events, DIDs or routines can share one container, such as `DemDTCAttributes`, `DemDebounceCounterBasedClass`,
+  `DcmDspDidInfo` or an authorization. If all of them get the same new value, it is changed. If only some do, they get another
+  one that has these values, or a new one, and the page says so.
+- Warning lamps and callbacks are made if an event does not have them yet. The kind of debouncing of an event that is there
+  cannot be changed here.
+- What a value only names, such as an operation cycle, a session or a freeze frame class, has to be there already. A function
+  (FID) with an unknown name is a new one, and the page lists them, because it can also be a typing mistake.
+- The block in Fee or Ea itself has to be made in its own table. A block that is in Fee cannot move to Ea in the list.
+
+**All attributes of Dcm and NvM.** For these two, the tool knows all containers and attributes of AUTOSAR 4.0.3, 4.2.2 and
+R22-11, also outside of the lists: sessions, security, services, protocols, PIDs, or `NvMCommon`. In a table, tick **Also
+attributes not used yet**. That is also for its Excel and CSV files. A container that is not there yet is under **Add a
+container** of the one that it belongs in. If your files are of 4.0, only what 4.0.3 has is offered. References with several
+parts, such as `DcmSwcModeRef`, can only be set in your AUTOSAR editor.
+
+**Numbers that are there twice**, such as the ID of a copied event, a DTC code or a DID, are listed under **Overview**, and the
+page says so right after a change. Not reported are two variants, DTCs in two fault memories, and IDs that the build tool gives
+itself (`IS-AUTO-VALUE`).
+
+**From a DBC file** brings the messages and signals of a DBC or KCD file into Com, PduR, CanIf and EcuC, for the ECU that
+you choose in it.
+
+- A message is found by its CAN ID and direction. Its length, its cycle, and the place, size and type of its signals change to
+  those of the file.
+- A new message is a copy of one that is there, with other values, because the DBC file does not say, for example, which
+  hardware object it uses. So there has to be at least one complete message in the same direction.
+- Nothing is deleted. Messages that are not in the DBC file are listed.
+- Tools do not agree which bit `ComBitPosition` means for a big-endian signal. It is learned from the signals that are
+  there, and if there are none, the page asks.
+- Multiplexed messages are left out. LDF, SYM and system descriptions in ARXML cannot be read.
+
+**What it does not know:** the definitions of the parameters (ECUC ParamDef) are not read. The type and the possible values come
+from the files, so a value outside its range is only found by your build tool, and a parameter that no container has yet
+cannot be added here. Only for events, DTCs, Dcm and NvM, the attributes of the standard are known too. IDs that have to be without gaps are up to you, for example after an event was deleted.
+
 ## What comes out
 
 | | |
@@ -277,6 +409,7 @@ may write to, such as `--user "$(id -u)" -v "$PWD/out:/out"`.
 - Modules that the tool does not know by name are read as well, but have no checks and no links of their own.
 - An upload has at most 1 GB, with 4 GB of useful files in it, 200 MB for one file, and 100,000 files.
   See `backend/app/config.py`.
+- An ARXML file with more than 50 MB can be looked at, but not changed.
 
 ## Who can see what
 
@@ -290,7 +423,7 @@ the login. Reviews from before there was a login have the name that somebody typ
 The page only listens on this PC at first. For more people, use the login, and put it behind a proxy with HTTPS.
 
 Uploaded code stays in the Docker volume `doc-parse_data` until its project is deleted, also the code of earlier
-versions. A token for GitHub or Bitbucket is used once, kept only in the memory, and never written to the disk or the log.
+versions and the changed ARXML files. A token for GitHub or Bitbucket is used once, kept only in the memory, and never written to the disk or the log.
 Tokens of Microsoft are not stored either. People, workspaces and sessions are in `doc-parse.db` in the same volume, so a
 backup needs both.
 
@@ -333,6 +466,7 @@ Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` 
 | `graph.py` | The neighbours of an object, the way between two, and the links between modules, for the graph |
 | `compare.py`, `diff.py` | What is different in two variants or two uploads: in the objects, and in the lines of the files |
 | `browse.py` | The source files, the search in them, and what a line is about |
+| `arxml/` | Changes ARXML files, also with Excel and from DBC files. `__init__.py` says what is where |
 | `reviews.py` | What people say about the differences |
 | `export/` | Excel, Word and JSON, and the report of a comparison |
 | `cli.py` | The command line |

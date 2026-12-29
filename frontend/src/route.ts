@@ -14,6 +14,9 @@ export function parse(hash: string): Route {
   return { project: project || undefined, variant: variant || undefined, view: view || 'overview', query: new URLSearchParams(query) }
 }
 
+/** In the place of a variant. The ARXML files belong to the whole project, and no variant can have this ID. */
+export const ARXML = '-'
+
 type Values = Record<string, string | number | undefined>
 
 export function href(project?: string, variant?: string, view?: string, query: Values = {}): string {

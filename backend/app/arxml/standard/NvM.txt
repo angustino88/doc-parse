@@ -1,0 +1,85 @@
+# All containers and attributes of NvM in AUTOSAR 4.2.2 and R22-11. How to read it: see standard.py
+
+NvMCommon < NvM
+    NvMApiConfigClass e(NVM_API_CONFIG_CLASS_1 NVM_API_CONFIG_CLASS_2 NVM_API_CONFIG_CLASS_3)!
+    NvMBswMMultiBlockJobStatusInformation b!
+    NvMCompiledConfigId i!
+    NvMCrcNumOfBytes i!
+    NvMDatasetSelectionBits i!
+    NvMDevErrorDetect b!
+    NvMDrvModeSwitch b! 4.2
+    NvMDynamicConfiguration b!
+    NvMJobPrioritization b!
+    NvMMainFunctionPeriod f!
+    NvMMultiBlockCallback s
+    NvMPollingMode b!
+    NvMRepeatMirrorOperations i!
+    NvMSetRamBlockStatusApi b!
+    NvMSizeImmediateJobQueue i
+    NvMSizeStandardJobQueue i!
+    NvMVersionInfoApi b!
+    NvMCsmRetryCounter i R22-11
+    NvMBufferAlignmentValue c(EaGeneral FeeGeneral)! R22-11
+    NvMEcucPartitionRef r(EcucPartition)!* R22-11
+    NvMMasterEcucPartitionRef r(EcucPartition) R22-11
+NvMBlockDescriptor < NvM *
+    NvMBlockCrcType e(NVM_CRC16 NVM_CRC32 NVM_CRC8)
+    NvMBlockHeaderInclude t
+    NvMBlockJobPriority i!
+    NvMBlockManagementType e(NVM_BLOCK_DATASET NVM_BLOCK_NATIVE NVM_BLOCK_REDUNDANT)!
+    NvMBlockUseAutoValidation b!
+    NvMBlockUseCRCCompMechanism b!
+    NvMBlockUseCrc b!
+    NvMBlockUseSetRamBlockStatus b!
+    NvMBlockUseSyncMechanism b!
+    NvMBlockWriteProt b!
+    NvMBswMBlockStatusInformation b!
+    NvMCalcRamBlockCrc b
+    NvMInitBlockCallback s 4.2
+    NvMMaxNumOfReadRetries i!
+    NvMMaxNumOfWriteRetries i!
+    NvMNvBlockBaseNumber i!
+    NvMNvBlockLength i!
+    NvMNvBlockNum i!
+    NvMNvramBlockIdentifier i!
+    NvMNvramDeviceId i!
+    NvMRamBlockDataAddress t
+    NvMReadRamBlockFromNvCallback s
+    NvMResistantToChangedSw b!
+    NvMRomBlockDataAddress t
+    NvMRomBlockNum i!
+    NvMSelectBlockForReadAll b
+    NvMSelectBlockForWriteAll b
+    NvMSingleBlockCallback s 4.2
+    NvMStaticBlockIDCheck b!
+    NvMWriteBlockOnce b!
+    NvMWriteRamBlockToNvCallback s
+    NvMWriteVerification b!
+    NvMWriteVerificationDataSize i!
+    NvMBlockUseCompression b! R22-11
+    NvMBlockUsePort b! R22-11
+    NvMSelectBlockForFirstInitAll b R22-11
+    NvMBlockCipheringRef r(NvMBlockCiphering) R22-11
+    NvMBlockEcucPartitionRef r(EcucPartition) R22-11
+?NvMTargetBlockReference < NvMBlockDescriptor
+NvMEaRef < NvMTargetBlockReference
+    NvMNameOfEaBlock y(EaBlockConfiguration)!
+NvMFeeRef < NvMTargetBlockReference
+    NvMNameOfFeeBlock y(FeeBlockConfiguration)!
+NvmDemEventParameterRefs < NvM
+    NVM_E_HARDWARE y(DemEventParameter)
+    NVM_E_INTEGRITY_FAILED y(DemEventParameter)
+    NVM_E_LOSS_OF_REDUNDANCY y(DemEventParameter)
+    NVM_E_QUEUE_OVERFLOW y(DemEventParameter) 4.2
+    NVM_E_REQ_FAILED y(DemEventParameter)
+    NVM_E_VERIFY_FAILED y(DemEventParameter)
+    NVM_E_WRITE_PROTECTED y(DemEventParameter)
+    NVM_E_WRONG_BLOCK_ID y(DemEventParameter)
+NvMInitBlockCallback < NvMBlockDescriptor | R22-11
+    NvMInitBlockCallbackFnc s
+NvMSingleBlockCallback < NvMBlockDescriptor | R22-11
+    NvMSingleBlockCallbackFnc s
+NvMBlockCiphering < NvM * | R22-11
+    NvMNvBlockNVRAMDataLength i!
+    NvMCsmDecryptionJobReference y(CsmJob)!
+    NvMCsmEncryptionJobReference y(CsmJob)!

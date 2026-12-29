@@ -112,6 +112,9 @@ function failed(path: string, status: number, body: unknown): ApiError {
   return new ApiError(reason(status, body), status)
 }
 
+/** For an answer to something that was not asked with `call`. */
+export const reasonOf = (status: number, body: unknown) => failed('', status, body)
+
 export async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let answer: Response
   try {

@@ -36,6 +36,11 @@ if test "$microsoft"; then
   curl --fail --silent -o /dev/null -H "$ann" -H "Origin: $page" -H 'Content-Type: application/json' -X PUT -d '{"shared": true}' "$api/projects/$id/shared"
   curl --fail --silent -o /dev/null -H "$bob" "$api/projects/$id"
 fi
+arxml="$(curl --fail --silent -H "$ann" "$api/projects/$id/arxml/rows?kind=Com/ComConfig/ComSignal")"
+row="$(echo "$arxml" | python3 -c "import json, sys; r = json.load(sys.stdin)['rows'][0]; print(json.dumps({'action': 'set', 'targets': [{k: r[k] for k in ('file', 'print', 'number')}], 'values': {'ComBitSize': ['9']}}))")"
+curl --fail --silent -H "$ann" -o /dev/null -H "Origin: $page" -H 'Content-Type: application/json' -X POST -d "$row" "$api/projects/$id/arxml"
+curl --fail --silent -H "$ann" -o /tmp/doc-parse-arxml.zip "$api/projects/$id/arxml/download"
+python3 -c "import zipfile; assert b'<VALUE>9</VALUE>' in b''.join(map((z := zipfile.ZipFile('/tmp/doc-parse-arxml.zip')).read, z.namelist()))"
 said='[{"kind": "Overview.Events", "subject": "TEST", "print": "0123456789abcdef", "state": "ok"}]'
 curl --fail --silent -H "$ann" -o /dev/null -H "Origin: $page" -H 'Content-Type: application/json' -X PUT -d "$said" \
   "$api/projects/$id/compare/reviews?a=alpha&b=beta"
