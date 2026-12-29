@@ -363,6 +363,27 @@ def test_sheets_that_are_not_there(forms, client):
     assert client.get(f"{old.base}/lists/faults/form").status_code == 404
 
 
+def test_titles_and_values_from_before(forms):
+    """Files of the first version had everyday words, and somebody can still have one."""
+    one = forms()
+    plan = one.take([
+        ["RID", "Routine name", "Parameter of", "Parameter", "Start byte", "Length (byte)"],
+        ["0x0204", "RID_Pump", "Start request", "Time", "0", "2"],
+        ["", "", "Results response", "State", "0", "1"],
+    ], "routines")  # fmt: skip
+    assert states(plan) == {"RID_Pump": "new"}
+    found = [r["Signal direction"] for r in rows(one.form("routines")["Routines"])[2:]]
+    assert found == ["StartRoutineIn", "RequestRoutineResultsOut"]
+    # And no signal for the response of the start, which the one that it is made like has
+    out = f"{ROUTINE}/DcmDspStartRoutine/DcmDspStartRoutineOut"
+    assert "RID_Pump" not in str([r["path"] for r in one.get("/rows", kind=out)["rows"]])
+    plan = one.take([
+        ["Fault name", "DTC code", "Severity", "Debounce profile", "If conditions are off"],
+        ["Oil_Low", "0xC10500", "Check immediately", "Debounce_Slow", "Freeze"],
+    ], "faults")  # fmt: skip
+    assert states(plan) == {"Oil_Low": "new"}
+
+
 def test_the_columns_for_the_page(forms):
     about = forms().get("/lists/dids")
     columns = {c["title"]: c for c in about["columns"]}

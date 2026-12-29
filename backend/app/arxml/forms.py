@@ -811,6 +811,7 @@ class Filled:
         known: dict[str, Shown | None] = {}
         own = {plain(s.title): s for s in self.columns}
         own |= {a: s for s in self.columns for a in s.column.also.split() if a not in own}
+        own |= {plain(f"{s.way.title}: security"): s for s in self.columns if s.kind == "security"}
         for title in given:
             known[title] = own.get(plain(title))
         twice = [s.title for s in self.columns if sum(k is s for k in known.values()) > 1]
@@ -904,6 +905,9 @@ class Filled:
     def _which(self, text: str, cells: dict[Shown, str]):
         """In which message the parameter of a routine is."""
         found = {plain(title): place for title, place in self.places.items()}
+        for title, place in self.places.items():  # StartRoutineIn is also a start request
+            part = "results" if "Results" in title else title.partition("Routine")[0]
+            found[plain(part + (" request" if title.endswith("In") else " response"))] = place
         if text:
             if plain(text) not in found:
                 raise ToolError(f"“{text}” is not one of: {', '.join(self.places)}.")

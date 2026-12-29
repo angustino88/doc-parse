@@ -989,6 +989,12 @@ class Items:
         if own := {c: t for c, t in wish.get((place.inside, at), {}).items() if c != _NAME}:
             copy.own[container.number] = own
         names = {c.name for c in container.children}
+        # Also not those for a response, if the list only has some for the request
+        listed = (
+            new
+            and not place.repeat
+            and any(wish.ats(p) for p in self.root.all() if p.many and p.unit is place.unit)
+        )
         for inner in place.inner:
             there = [c for c in container.children if c.kind == inner.kind]
             if inner.many:
@@ -1007,9 +1013,13 @@ class Items:
                             self._another(there[-1], path, inner, n, wish, name) if there
                             else self._fresh(self.file_of[container], path, inner, n, wish, name)
                         )  # fmt: skip
-                if new and ats:
-                    copy.without += there[max(ats) + 1 :]
+                if listed or (new and ats):
+                    copy.without += there[max(ats, default=-1) + 1 :]
             elif there and wish.get((inner.inside, at), {}).get(_NAME) == []:
+                copy.without.append(there[0])
+            elif (
+                there and listed and any(p.many for p in inner.inner) and not wish.has(inner, at)
+            ):  # fmt: skip
                 copy.without.append(there[0])
             elif there:
                 self._plan(there[0], inner, at, wish, copy, name, new)
