@@ -19,7 +19,7 @@ from app.arxml.draft import Draft
 from app.arxml.edits import Edit
 from app.arxml.faults import EVENT, Faults
 from app.arxml.forms import FORMS, ORDER, Filled, Shown
-from app.arxml.lists import LISTS, NAME, Items
+from app.arxml.lists import LIKE, LISTS, NAME, Items
 from app.errors import ToolError
 
 ALL = "project"  # all lists in one file
@@ -48,6 +48,8 @@ _RULES = (
                    "nothing."),
     ("-", "Takes a value away, in DIDs, routines and blocks."),
     ("x", "Put it below each session in which it is possible. Below “All”, no session is checked."),
+    ("+", "At the top, above “Same as”: shows all other attributes of AUTOSAR, for those who need "
+          "them."),
     ("Several values", "One in each line (Alt+Enter), or with commas."),
     ("Rows", "One that you delete here stays in the configuration. The order does not matter."),
     ("Columns", "You can hide, move or delete them, and add your own, such as the owner. Those are "
@@ -76,7 +78,7 @@ def about(edit: Edit, what: str) -> dict:
     return one.about() | {"columns": [
         {"title": c.title, "group": c.group, "hint": c.hint, "need": c.column.need,
          "example": c.column.example or (c.choices[0] if c.kind == "tick" else ""),
-         "autosar": c.autosar}
+         "autosar": c.autosar, "more": c.column.more, "used": not c.note}
         for c in columns
     ]}  # fmt: skip
 
@@ -128,7 +130,10 @@ class _Book:
         page.set_row(2, 48)
         page.set_row(_TITLES, 32)
         page.write_string(0, 0, form.form.title, style(bold=True, font_size=16))
-        page.write_string(0, form.form.fixed, form.form.text, style(font_color="#5A6570"))
+        text = form.form.text
+        if any(c.column.more for c in columns):
+            text += " Rare attributes are folded: click the + above “Same as”."
+        page.write_string(0, form.form.fixed, text, style(font_color="#5A6570"))
         start = 0
         for at, one in enumerate(columns):
             strong, light = colors[one.group]
@@ -146,7 +151,8 @@ class _Book:
             head = style(bold=True, text_wrap=True, valign="vcenter", **title, **line)
             page.write_string(_TITLES, at, one.title, head)
             if one.autosar:
-                page.write_comment(_TITLES, at, f"AUTOSAR: {one.autosar}"[:1000], {
+                comment = f"AUTOSAR: {one.autosar}\n{one.note}".strip()[:1000]
+                page.write_comment(_TITLES, at, comment, {
                     "x_scale": 2.2, "font_size": 9,
                 })  # fmt: skip
         number = _TITLES
@@ -157,7 +163,11 @@ class _Book:
         ]
         for at, one in enumerate(columns):
             width = one.column.width if one.column.title else 11 if one.kind == "tick" else 16
-            page.set_column(at, at, width, style(num_format="@", text_wrap=True))
+            folded = {"level": 1, "hidden": True} if one.column.more else {}
+            if one.kind == LIKE and columns[-1].column.more:
+                folded = {"collapsed": True}
+            page.set_column(at, at, width, style(num_format="@", text_wrap=True), folded)
+        page.outline_settings(True, True, False, False)  # the + is at the left of them
         for row in form.lines():
             number += 1
             for at, one in enumerate(columns):

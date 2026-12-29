@@ -13,7 +13,7 @@ const FEW = 100
 
 /** `is_name`: the column has the name of the container. `many`: more of them are in more rows. */
 interface Attribute { name: string; container: string; of: string; used: number; all: number; choices: string[]; release: string; is_name?: boolean; many?: boolean }
-interface Column { title: string; group: string; hint: string; need: boolean; example: string; autosar: string }
+interface Column { title: string; group: string; hint: string; need: boolean; example: string; autosar: string; more: boolean; used: boolean }
 interface About {
   lists?: { list: ListKind; count: number }[] // of the file with all of them, and nothing else
   attributes?: Attribute[]; columns?: Column[]
@@ -96,7 +96,10 @@ export function ArxmlList({ hub, list }: { hub: Hub; list: ListName }) {
         </>
       )}
       {!file && ready && <Rules more={text.more} />}
-      {!file && ready && there?.columns && <Columns columns={there.columns} />}
+      {!file && ready && there?.columns && <>
+        <Columns title="The columns of the Excel file" open columns={there.columns.filter((c) => !c.more)} />
+        <Columns title={`${plural(there.columns.filter((c) => c.more).length, 'more column')}, folded in the Excel file. Click the + above “Same as”`} columns={there.columns.filter((c) => c.more)} />
+      </>}
       {!file && ready && list !== 'project' && <Attributes hub={hub} list={list} about={there!} one={text.one} />}
       {run.isPending && <Loading small text="Comparing the list with the configuration" />}
       <ErrorText error={run.error} />
@@ -136,16 +139,16 @@ function Rules({ more }: { more: string }) {
 }
 
 /** What to write in the Excel file. */
-function Columns({ columns }: { columns: Column[] }) {
+function Columns({ title, open, columns }: { title: string; open?: boolean; columns: Column[] }) {
   return (
-    <details open>
-      <summary>The columns of the Excel file</summary>
+    <details open={open}>
+      <summary>{title}</summary>
       <table className="plain">
-        <thead><tr><th>Column</th><th>What to write</th><th>Example</th></tr></thead>
+        <thead><tr><th>Column</th><th>What to write</th><th>Example</th><th>Name in AUTOSAR</th></tr></thead>
         <tbody>{columns.map((c, i) => (
           <Fragment key={c.title}>
-            {c.group !== columns[i - 1]?.group && <tr><th colSpan={3} scope="rowgroup">{c.group}</th></tr>}
-            <tr title={c.autosar && `AUTOSAR: ${c.autosar}`}><td>{c.title}{c.need && <> <span className="chip">Needed</span></>}</td><td className="muted">{c.hint}</td><td className="wrap">{c.example}</td></tr>
+            {c.group !== columns[i - 1]?.group && <tr><th colSpan={4} scope="rowgroup">{c.group}</th></tr>}
+            <tr><td>{c.title}{c.need && <> <span className="chip">Needed</span></>}</td><td className="muted">{c.hint}</td><td className="wrap">{c.example}</td><td className="wrap small muted">{c.autosar}{!c.used && ' (not used yet)'}</td></tr>
           </Fragment>
         ))}</tbody>
       </table>

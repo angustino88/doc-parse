@@ -202,6 +202,12 @@ file for each of them alone. Fill it in, load it on the same page, look at what 
 - **Dark titles** are needed for a new one. The cell is red as long as it is empty. All others can stay empty, and are then as
   in the most similar one that is there, or as in the one in **Same as**. Above each title is what to write, and its comment
   has the name in AUTOSAR.
+- **All attributes** of AUTOSAR for a fault, a DID, a routine or a block are in the sheet. Those that few projects need are
+  folded: click the **+** above **Same as**. The comment of a title says if your files do not use it yet, and then look if your
+  build tool knows it. Only which container several share, such as `DcmDspDidInfoRef`, is not a column. It follows from the
+  values. The bits of a mask to control a DID (`DcmDspDidControlEnableMask`) are only in the list under **For experts**.
+- **Another debounce profile** brings its own limits and steps. Those that are still in the row do not count, unless you change
+  them too.
 - **Cells with a choice** have a list to click on, with the containers and values of your files.
 - **Start and length** are in bytes, or `12 bit`.
 - **Sessions** have a column each, such as `Read: Extended`. An `x` means possible. Below `All`, no session is checked.

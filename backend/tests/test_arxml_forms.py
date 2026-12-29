@@ -120,12 +120,94 @@ def test_what_a_form_shows(forms):
     routine, block = rows(book["Routines"])[0], rows(book["NvM blocks"])[0]
     assert (routine["Parameter of"], routine["Length (byte)"]) == ("Start response", "1")
     assert (block["Type"], block["CRC"]) == ("Native", "No")
-    # No names of AUTOSAR in the titles, but they can be looked up
+    # No names of AUTOSAR in the titles that are not folded, but they can be looked up
     for sheet in book.worksheets[1:5]:
-        assert not [t for t in titles(sheet) if re.match("(Dem|Dcm|NvM|FiM)[A-Z]", t)]
+        names = titles(sheet)
+        assert not [
+            t for t in names[: names.index("Same as")] if re.match("(Dem|Dcm|NvM|FiM)[A-Z]", t)
+        ]
     faults = book["Faults"]
     severity = faults.cell(TITLES, titles(faults).index("Severity") + 1)
     assert severity.comment.text == "AUTOSAR: DemDTC/DemDTCSeverity"
+    lamp = faults.cell(TITLES, titles(faults).index("Lamp is") + 1)
+    assert "Not used in your files yet" in lamp.comment.text
+
+
+@pytest.mark.parametrize("what", ORDER)
+@pytest.mark.parametrize("old", [False, True])
+def test_every_attribute_is_in_the_form(forms, what, old):
+    if old and what == "faults":
+        return
+    about = forms(old_files() if old else None).get(f"/lists/{what}")
+    there = " ".join(c["autosar"] for c in about["columns"])
+    missing = {
+        a["name"].rpartition("/")[2] for a in about["attributes"]
+        if not a.get("is_name") and a["name"].rpartition("/")[2] not in there
+    }  # fmt: skip
+    missing.discard("DcmDspDidControlMaskBitPosition")  # several for a DID, but not for a signal
+    # Only what several share, and what follows from the other columns
+    assert not [
+        m for m in missing if not re.search("(Attributes|Info|Data|Authorization|DTC|Class)Ref$", m)
+    ]
+    assert len({c["title"] for c in about["columns"]}) == len(about["columns"])
+
+
+def test_a_fault_with_all_attributes(forms):
+    """Each column gets a value, and the next form has all of them."""
+    one = forms()
+    book = one.form("faults")
+    sheet, about = book["Faults"], one.get("/lists/faults")
+    folded = [d for d in sheet.column_dimensions.values() if d.hidden and d.outlineLevel == 1]
+    assert folded and sum(c["more"] for c in about["columns"]) > 20
+    choices = {}
+    for rule in sheet.data_validations.dataValidation:
+        [cells] = rule.sqref.ranges
+        area = rule.formula1.partition("!")[2].replace("$", "")
+        listed = book["Choices"][area]
+        listed = [c[0].value for c in listed] if isinstance(listed, tuple) else [listed.value]
+        choices[titles(sheet)[cells.min_col - 1]] = listed
+    line, skip = {}, {"Same as", "Description", "DTC name", "Debounce profile"}
+    own = {"Fault name": "Full", "DTC code": "0xC10500", "Blocked functions": "Fid_New"}
+    for number, column in enumerate(about["columns"]):
+        title, last = column["title"], column["autosar"].rpartition("/")[2]
+        if title in own:
+            line[title] = own[title]
+        elif title in choices and title not in skip:
+            line[title] = choices[title][-1]
+        elif title not in skip:
+            line[title] = (
+                f"/Other/{title.replace(' ', '_')}" if last.endswith("Ref")
+                else f"Fnc_{number}" if last.endswith("Fnc") else str(number + 1)
+            )  # fmt: skip
+    line["Priority"] = "3"
+    add(sheet, line)
+    plan = one.take(book, "faults")
+    assert states(plan)["Full"] == "new"
+    again = one.form("faults")
+    [full] = [r for r in rows(again["Faults"]) if r["Fault name"] == "Full"]
+    differs = {t: (v, full.get(t)) for t, v in line.items() if full.get(t) != v}
+    assert not differs
+    assert one.give(again, "faults")["total"] == 0
+
+
+def test_another_debounce_profile(forms):
+    one = forms()
+
+    def change(**cells):
+        book = one.form("faults")
+        for title, text in cells.items():
+            cell(
+                book["Faults"], "EngineSpeed_ShortToGround_1", title.replace("_", " ")
+            ).value = text
+        plan = one.take(book, "faults")
+        [row] = [r for r in rows(one.form("faults")["Faults"])
+                 if r["Fault name"] == "EngineSpeed_ShortToGround_1"]  # fmt: skip
+        return plan["total"], row["Debounce profile"], row["Step up"]
+
+    # Its limits come with it, and nothing else changes
+    assert change(Debounce_profile="Debounce_Slow") == (1, "Debounce_Slow", "8")
+    total, profile, step = change(Debounce_profile="Debounce_Fast", Step_up="32")
+    assert step == "32" and profile not in ("Debounce_Slow", "Debounce_Fast")
 
 
 def test_new_ones_in_all_sheets(forms):

@@ -42,6 +42,7 @@ class Column:
     need: bool = False  # a new one is not complete without it
     only: bool = False  # there if the files have it, or something that it can name
     line: bool = False  # for each signal, and not for the whole
+    more: bool = False  # few need it, so it is folded
     also: str = ""  # other titles for it, without spaces
     width: int = 14
 
@@ -86,6 +87,57 @@ def _way(title: str, name: str) -> Way:
                f"{above}/{_AUTHORIZATION}SecurityLevelRef", only=True)  # fmt: skip
 
 
+# Attributes of a fault that few projects need: group, title, what to write, kind, name, width
+_EVENT, _DTC, _CALLS, _OBD = "More: event", "More: DTC", "More: callbacks", "More: OBD and J1939"
+_RARE = (
+    (_EVENT, "Available in variant", "Not for each variant", "yes", "DemEventAvailableInVariant",
+     12),
+    (_EVENT, "Confirmed after can change", "While the software runs", "yes",
+     "DemEventConfirmationThresholdCounterAdaptable", 14),
+    (_EVENT, "Confirmed after (old name)", "Cycles with a failure, in AUTOSAR 4.2", "text",
+     "DemEventFailureCycleCounterThreshold", 14),
+    (_EVENT, "Reported before start", "Before or after Dem_Init", "enum", "DemReportBehavior", 14),
+    (_EVENT, "Reporting", "How a failed test is taken over", "enum", "DemEventReportingType", 28),
+    (_EVENT, "Collect freeze frame early", "Before the fault is final", "yes",
+     "DemFFPrestorageSupported", 14),
+    (_EVENT, "Keep early one in NvM", "", "yes", "DemFFPrestorageInNvm", 13),
+    (_EVENT, "Component", "That the fault belongs to", "ref", "DemComponentClassRef", 20),
+    (_EVENT, "Priority in component", "1 is the highest", "text", "DemComponentPriority", 12),
+    (_EVENT, "Causality delay (s)", "", "text", "DemCausalityDelayTime", 11),
+    (_EVENT, "Associated number", "", "text", "DemEventAssociatedIdentification", 12),
+    (_EVENT, "Keep counter in NvM", "Of debouncing", "yes", f"{_COUNTER}Storage", 13),
+    (_EVENT, "Store freeze frame at", "Value of the counter", "text",
+     "DemCounterBasedFdcThresholdStorageValue", 13),
+    (_CALLS, "Function: may be cleared", "C function that allows it", "text",
+     "DemCallbackClearEventAllowedFnc", 26),
+    (_CALLS, "If it may not be cleared", "What is cleared anyway", "enum",
+     "DemClearEventAllowedBehavior", 24),
+    (_CALLS, "Function: data changed", "C function", "text", "DemCallbackEventDataChangedFnc", 26),
+    (_CALLS, "Function: status changed", "C function", "text",
+     "DemCallbackEventStatusChangedFnc", 26),
+    (_CALLS, "Function: UDS status changed", "C function", "text",
+     "DemCallbackEventUdsStatusChangedFnc", 26),
+    (_CALLS, "Function: monitor status changed", "C function", "text",
+     "DemCallbackMonitorStatusChangedFnc", 26),
+    (_CALLS, "Function: storage done", "C function", "text",
+     "DemCallbackEventSyncStorageProcessedFnc", 26),
+    (_CALLS, "Function: start monitor again", "C function", "text", "DemCallbackInitMForEFnc", 26),
+    (_DTC, "Saved in NvM", "When", "enum", "DemNvStorageStrategy", 28),
+    (_DTC, "Aging cycles for status bit", "For “failed since last clear”", "text",
+     "DemAgingCycleCounterThresholdForTFSLC", 13),
+    (_DTC, "Store fault at", "Value of the fault detection counter", "text",
+     "DemEventMemoryEntryFdcThresholdStorageValue", 13),
+    (_OBD, "OBD DTC", "", "ref", "DemObdDTCRef", 20),
+    (_OBD, "OBD grouping", "Fault that stands for the group", "ref",
+     "DemOBDGroupingAssociativeEventsRef", 20),
+    (_OBD, "WWH-OBD class", "", "enum", "DemWWHOBDDTCClass", 12),
+    (_OBD, "WWH-OBD freeze frame", "", "ref", "DemWWHOBDFreezeFrameClassRef", 20),
+    (_OBD, "UDS-OBD freeze frame", "", "ref", "DemUDSOBDFreezeFrameClassRef", 20),
+    (_OBD, "J1939 freeze frame", "", "ref", "DemJ1939FreezeFrameClassRef", 20),
+    (_OBD, "J1939 expanded freeze frame", "", "ref", "DemJ1939ExpandedFreezeFrameClassRef", 20),
+    (_OBD, "J1939 node", "", "ref", "DemJ1939DTC_J1939NodeRef", 20),
+)  # fmt: skip
+
 FORMS = {
     "faults": Form(
         "Faults", "fault", (
@@ -93,6 +145,10 @@ FORMS = {
                example="OilPressure_Low", also="event eventname faultname fault", width=32),
             _c("Description", "Fault", "What is wrong, in your words", ABOUT,
                example="Oil pressure below the limit", also="faultdescription faulttext", width=36),
+            _c("Event kind", "Fault", "Reported by an application (SWC) or by a BSW module", "text",
+               "DemEventKind", example="SWC", width=10),
+            _c("Available", "Fault", "No: it is there, but switched off", "yes",
+               "DemEventAvailable", example="Yes", width=10),
             _c("DTC code", "DTC", "0xC10011 or U0100-11. Empty: no DTC", faults_.CODE,
                example="0xC10500", also="dtcnumber dtchex", width=13),
             _c("DTC name", "DTC", "If empty, it is made from the code", faults_.DTC,
@@ -101,48 +157,83 @@ FORMS = {
                width=20),
             _c("Priority", "DTC", "1 is the highest", "text", "DemDTCPriority DemEventPriority",
                example="2", width=9),
+            _c("Significance", "DTC", "A fault, or only something to know", "enum",
+               "DemDTCSignificance DemEventSignificance", example="Fault", width=13),
+            _c("Functional unit", "DTC", "Number, 0 to 255", "text", "DemDTCFunctionalUnit",
+               example="16", width=11),
             _c("Stored in", "DTC", "Fault memory", "ref",
                "DemMemoryDestinationRef DemEventDestination", example="DemPrimaryMemory",
                also="faultmemory memory", width=20),
+            _c("Save immediately", "DTC", "In NvM at once, and not only at shutdown", "yes",
+               "DemImmediateNvStorage", example="No", width=13),
             _c("Operation cycle", "Detection", "When a test begins again", "ref",
                "DemOperationCycleRef", example="IgnitionCycle", width=18),
             _c("Enable conditions", "Detection", "Only tested if these are true", "ref",
-               "DemEnableConditionGroupRef", example="Group_Driving", only=True, width=20),
-            _c("Debounce profile", "Detection", "Has the limits and steps. With another one, "
-               "leave these empty", "ref", f"{_COUNTER}BasedClassRef", example="Debounce_Fast",
-               only=True, width=20),
-            _c("Fail limit", "Detection", "Counter, mostly 127", "text",
+               "DemEnableConditionGroupRef", example="Group_Driving", width=20),
+            _c("Storage conditions", "Detection", "Only stored if these are true", "ref",
+               "DemStorageConditionGroupRef", width=20),
+            _c("Heals in same cycle", "Detection", "It can be passed again in the same cycle",
+               "yes", "DemEventRecoverableInSameOperationCycle", example="Yes", width=12),
+            _c("Debounce profile", "Debouncing", "Has the limits and steps", "ref",
+               f"{_COUNTER}BasedClassRef", example="Debounce_Fast", only=True, width=20),
+            _c("Fail limit", "Debouncing", "Counter, mostly 127", "text",
                f"{_COUNTER}FailedThreshold", example="127", width=9),
-            _c("Pass limit", "Detection", "Counter, mostly -128", "text",
+            _c("Pass limit", "Debouncing", "Counter, mostly -128", "text",
                f"{_COUNTER}PassedThreshold", example="-128", width=9),
-            _c("Step up", "Detection", "Per failed test", "text", f"{_COUNTER}IncrementStepSize",
+            _c("Step up", "Debouncing", "Per failed test", "text", f"{_COUNTER}IncrementStepSize",
                example="64", width=9),
-            _c("Step down", "Detection", "Per passed test", "text", f"{_COUNTER}DecrementStepSize",
+            _c("Step down", "Debouncing", "Per passed test", "text", f"{_COUNTER}DecrementStepSize",
                example="5", width=9),
-            _c("Debounce time profile", "Detection", "Has the two times", "ref",
+            _c("Jump up", "Debouncing", "At the first failed test", "yes", f"{_COUNTER}JumpUp",
+               example="Yes", width=9),
+            _c("Jump up to", "Debouncing", "Counter", "text", f"{_COUNTER}JumpUpValue",
+               example="0", width=9),
+            _c("Jump down", "Debouncing", "At the first passed test", "yes", f"{_COUNTER}JumpDown",
+               example="Yes", width=9),
+            _c("Jump down to", "Debouncing", "Counter", "text", f"{_COUNTER}JumpDownValue",
+               example="0", width=9),
+            _c("Debounce time profile", "Debouncing", "Has the two times", "ref",
                f"{_TIME}BaseRef {_TIME}BasedClassRef", only=True, width=20),
-            _c("Fail time (s)", "Detection", "Failed so long", "text", f"{_TIME}FailedThreshold",
+            _c("Fail time (s)", "Debouncing", "Failed so long", "text", f"{_TIME}FailedThreshold",
                only=True, width=10),
-            _c("Pass time (s)", "Detection", "Passed so long", "text", f"{_TIME}PassedThreshold",
+            _c("Pass time (s)", "Debouncing", "Passed so long", "text", f"{_TIME}PassedThreshold",
                only=True, width=10),
+            _c("If conditions are off", "Debouncing", "What the counter does then", "enum",
+               "DemDebounceBehavior", example="Freeze", width=12),
             _c("Confirmed after", "Healing", "Cycles with a failure", "text",
-               "DemEventConfirmationThreshold DemEventFailureCycleCounterThreshold", only=True,
+               "DemEventConfirmationThreshold DemEventFailureCycleCounterThreshold", example="1",
                width=11),
             _c("Aging", "Healing", "Forget it after some good cycles", "yes", "DemAgingAllowed",
                example="Yes", width=9),
             _c("Aging cycles", "Healing", "How many", "text", "DemAgingCycleCounterThreshold",
                example="40", width=9),
+            _c("Aging cycle", "Healing", "Which cycles are counted", "ref", "DemAgingCycleRef",
+               example="IgnitionCycle", width=18),
             _c("Blocked functions", "Reaction", "FIDs, one in each line. Empty: blocks nothing",
                faults_.FUNCTIONS, example="Fid_EngineSpeed", also="functions fids fid", width=26),
             _c("Blocked when", "Reaction", "State of the fault", "mask", example="Last failed",
                width=18),
-            _c("Warning lamp", "Reaction", "", "ref", "DemIndicatorRef", only=True, width=16),
-            _c("Lamp is", "Reaction", "", "enum", "DemIndicatorBehaviour", only=True, width=16),
-            _c("Freeze frame", "Stored data", "", "ref", "DemFreezeFrameClassRef", only=True,
-               width=20),
-            _c("Extended data", "Stored data", "", "ref", "DemExtendedDataClassRef", only=True,
-               width=20),
+            _c("Warning lamp", "Warning lamp", "Name of the indicator", "ref", "DemIndicatorRef",
+               width=16),
+            _c("Lamp is", "Warning lamp", "", "enum", "DemIndicatorBehaviour",
+               example="Continuous", width=14),
+            _c("Lamp on after", "Warning lamp", "Cycles with a failure", "text",
+               "DemIndicatorFailureCycleCounterThreshold", example="1", width=10),
+            _c("Lamp off after", "Warning lamp", "Good cycles", "text",
+               "DemIndicatorHealingCycleCounterThreshold", example="3", width=10),
+            _c("Freeze frame", "Stored data", "Which data is stored with the fault", "ref",
+               "DemFreezeFrameClassRef", width=20),
+            _c("Freeze frames", "Stored data", "How many at most", "text",
+               "DemMaxNumberFreezeFrameRecords", example="2", width=9),
+            _c("Freeze frame numbers", "Stored data", "If they have fixed numbers", "ref",
+               "DemFreezeFrameRecNumClassRef", width=20),
+            _c("Extended data", "Stored data", "Such as counters", "ref",
+               "DemExtendedDataClassRef", width=20),
             _LIKE,
+            *(
+                _c(title, group, hint, kind, of, more=True, width=width)
+                for group, title, hint, kind, of, width in _RARE
+            ),
         ),
         text="One row for each fault. Several faults can have the same DTC, and then their rows "
              "say the same about it.",
@@ -272,6 +363,14 @@ FORMS = {
 ORDER = ("faults", "dids", "routines", "blocks")
 
 _IN_BYTES = {"DcmDspDidByteOffset", "DcmDspDataByteSize", "DcmDspRoutineParameterSize"}
+# Containers that others have together, which are found or made from the values in them
+_SHARED = {
+    "DemDTCAttributesRef", "DemDTCClassRef", "DemDTCRef", "DemEventClassRef", "DcmDspDidInfoRef",
+    "DcmDspDidDataRef", "DcmDspDataInfoRef", "DcmDspRoutineInfoRef",
+    "DcmDspCommonAuthorizationRef", "DcmDspStartRoutineCommonAuthorizationRef",
+    "DcmDspStopRoutineCommonAuthorizationRef",
+    "DcmDspRequestRoutineResultsCommonAuthorizationRef",
+}  # fmt: skip
 _YES, _NO = {"yes", "y", "true", "1", "x"}, {"no", "n", "false", "0"}
 _ACCESS = {
     "Read": {"Read"}, "Write": {"Write"}, "Read + write": {"Read", "Write"},
@@ -304,6 +403,11 @@ class Shown:
     way: Way | None = None
 
     @property
+    def raw(self) -> bool:
+        """If the title says already which attribute it is, and of which container."""
+        return any(f.header == self.title for f in self.fields.values())
+
+    @property
     def field(self):
         return next(iter(self.fields.values()), None)
 
@@ -317,6 +421,16 @@ class Shown:
             "/".join(p for p in (_box(f), f.column) if p) for f in self.fields.values()
         )
         return ", ".join(found)
+
+    @property
+    def note(self) -> str:
+        """If the build tool could not know it."""
+        every = self.fields.values()
+        if not every or any(f.used for f in every):
+            return ""
+        release = next((f.standard.release for f in every if f.standard), "")
+        only = {"4.2": ", and not in R22-11", "R22-11": ", and only in newer AUTOSAR"}
+        return f"Not used in your files yet{only.get(release, '')}."
 
 
 def _box(field) -> str:
@@ -386,12 +500,49 @@ class Filled:
         for one in self.form.columns:
             if one is _LIKE:  # who can do it is next to what can be done
                 self._ways()
-            if shown := self._shown(one):
+            shown = self._shown(one)
+            if shown and not (one.more and any(shown.field in c.fields.values()
+                                               for c in self.columns)):  # fmt: skip
                 if shown.choices and not shown.hint:
                     shown.hint = "Choose from the list"
                 self.columns.append(shown)
+        self.columns += self._others()
 
     # Which columns there are
+
+    def _others(self) -> list[Shown]:
+        """All other attributes, with their names in AUTOSAR.
+
+        Not the containers that several share, such as DcmDspDidInfo. Which one it is follows from
+        the values in it, and with both, a row could say two things that do not fit together."""
+        done = {id(f) for one in self.columns for f in one.fields.values()}
+        found: dict[str, Shown] = {}
+        for one in self._fields():
+            place = getattr(getattr(one, "place", None), "repeat", None)
+            if id(one) in done or not one.column or self._is_shared(one):
+                continue
+            if place is not None and place not in self.places.values():
+                continue
+            title = one.header if place is None or len(self.places) < 2 else one.column
+            if title not in found:
+                name = getattr(one, "group", "") or one.place.last
+                group = f"More: {name.replace('dtc', 'DTC')}" if place is None else "More: each row"
+                found[title] = Shown(title, "", group, "text", Column(
+                    title, group, "", line=place is not None, more=True, width=22,
+                ))  # fmt: skip
+            if place not in found[title].fields:
+                found[title].fields[place] = one
+        for one in found.values():
+            self._choose(one)
+        order = list(dict.fromkeys(one.group for one in found.values()))
+        return sorted(found.values(), key=lambda one: order.index(one.group))
+
+    def _fields(self) -> list:
+        engine = self.engine
+        return engine.fields.all if isinstance(engine, Faults) else engine.fields
+
+    def _is_shared(self, one) -> bool:
+        return one.column in _SHARED
 
     def _found(self, name: str, place=None) -> list:
         """The fields of an attribute. “Container/” is the name of a container."""
@@ -436,20 +587,27 @@ class Filled:
                 shown.fields[place] = found
         if not (first := shown.field):
             return None
-        targets = sorted(self._targets(first)) if self._is_reference(first) else []
-        if one.only and not targets and not any(f.used for f in shown.fields.values()):
-            return None
-        shown.choices = targets
-        if one.kind == "yes":
-            shown.choices = ["Yes", "No"]
-        elif one.kind == "raw":
-            shown.choices = self._choices(first)
-        elif choices := self._choices(first) if not targets and one.kind != "name" else []:
+        self._choose(shown)
+        used = any(f.used for f in shown.fields.values())
+        there = self._is_reference(first) and shown.choices
+        return shown if used or there or not one.only else None
+
+    def _choose(self, shown: Shown) -> None:
+        """What a cell can have."""
+        first, kind = shown.field, shown.kind
+        if self._is_reference(first):
+            shown.choices = sorted(self._targets(first))
+            return
+        choices = self._choices(first) if kind != "name" else []
+        if kind == "yes" or set(choices) == {"true", "false"}:
+            shown.kind, shown.choices = "yes", ["Yes", "No"]
+        elif kind == "raw":
+            shown.choices = choices
+        elif choices:
             standard = list(first.standard.choices) if first.standard else choices
             shown.words = _words(standard, choices)
             shown.choices = list(shown.words)
             shown.kind = "enum"
-        return shown
 
     def _ways(self) -> None:
         """A column for each session, and one for the security level."""
@@ -611,7 +769,7 @@ class Filled:
             raise ToolError(f"Several columns are for “{twice[0]}”.")
         if not any(known.values()):
             return rows, []
-        self.plain = any(s and s.kind not in _KEYS for s in known.values())
+        self.plain = any(s and s.kind not in _KEYS and not s.raw for s in known.values())
         key = next(s for s in self.columns if s.kind in (NAME, faults_.EVENT))
         if key not in known.values() and self.plain:
             raise ToolError(f"There is no column “{key.title}”, which is needed in each row.")
@@ -663,11 +821,36 @@ class Filled:
                 out[one.kind] = text
             elif one.fields and not one.way:
                 for at, own in one.fields.items():
-                    fits = at is None or at is place
+                    fits = at is None or at is place or one.raw
                     out[own.header] = self._in(one, own, text) if text and fits else ""
         name = by_kind.get(NAME, (None, ""))[1]
+        self._other_class(cells, by_kind, out)
         out |= self._access(by_kind.get("access", (None, ""))[1], cells, name)
         return out
+
+    def _other_class(self, cells: dict[Shown, str], by_kind: dict, out: dict[str, str]) -> None:
+        """With another debounce profile, the limits in the row are still those of the old one.
+        If nobody changed them, they are not meant."""
+        now = self._lines.get(by_kind.get(faults_.EVENT, (None, ""))[1])
+        if not now:
+            return
+        other = {
+            one.field.key for one, text in cells.items()
+            if one.field and text and text != now.get(one.title, "") and self._is_class(one.field)
+        }  # fmt: skip
+        for one, text in cells.items():
+            shared = one.field and one.field.shared
+            if shared and shared.key in other and text == now.get(one.title, ""):
+                out[one.field.header] = ""
+
+    def _is_class(self, one) -> bool:
+        return any(one.key == shared.key for shared in self.engine.fields.shared)
+
+    @cached_property
+    def _lines(self) -> dict[str, dict[str, str]]:
+        if not isinstance(self.engine, Faults):
+            return {}
+        return {event.name: line for event, line in zip(self.engine.events, self.lines())}
 
     def _which(self, text: str, cells: dict[Shown, str]):
         """In which message the parameter of a routine is."""
@@ -676,7 +859,7 @@ class Filled:
             if plain(text) not in found:
                 raise ToolError(f"“{text}” is not one of: {', '.join(self.places)}.")
             return found[plain(text)]
-        if any(t for s, t in cells.items() if s.column.line and s.kind != "of"):
+        if any(t for s, t in cells.items() if s.column.line and s.kind != "of" and not s.raw):
             raise ToolError("The parameter needs a “Parameter of”, such as “Start request”.")
         return None
 
@@ -742,6 +925,8 @@ class Filled:
                     none = plain(level) in ("none", "no")
                     level = "\n".join(re.split(r"[\n,;]", level))
                     out[one.field.header] = "" if off else NOTHING if none else level
+                elif off and own and one.field and getattr(one.field, "place", None) is own.place:
+                    out[one.field.header] = ""  # what is left of it in the row
         return out
 
     def _ticked(self, way: Way, ticks: dict[Shown, str], before: list[str]) -> str:
