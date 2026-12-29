@@ -107,29 +107,29 @@ def test_a_form_as_it_is_changes_nothing(forms, what, old):
 def test_what_a_form_shows(forms):
     book = forms().form()
     assert book.sheetnames == [
-        "Guide", "Faults", "DIDs", "Routines", "NvM blocks", "Choices", "doc-parse",
+        "Guide", "Events and DTCs", "DIDs", "Routines", "NvM blocks", "Choices", "doc-parse",
     ]  # fmt: skip
-    fault, did = rows(book["Faults"])[0], rows(book["DIDs"])[2]
+    fault, did = rows(book["Events and DTCs"])[0], rows(book["DIDs"])[2]
     assert fault["Description"] == "Engine speed: short to ground"
-    assert (fault["DTC code"], fault["Severity"]) == ("0xC10000", "Check at next halt")
-    assert (fault["Aging"], fault["Blocked functions"], fault["Blocked when"]) == (
-        "Yes", "Fid_EngineSpeed", "Last failed",
+    assert (fault["DTC code"], fault["DTC severity"]) == ("0xC10000", "CHECK_AT_NEXT_HALT")
+    assert (fault["Aging allowed"], fault["Function IDs (FID)"], fault["Inhibition mask"]) == (
+        "Yes", "Fid_EngineSpeed", "LAST_FAILED",
     )  # fmt: skip
     assert (did["DID"], did["Length (byte)"], did["Access"]) == ("0x0100", "4", "Read + write")
     assert did["Read: Extended"] == did["Write: Extended"] == "x" and "Read: All" not in did
     routine, block = rows(book["Routines"])[0], rows(book["NvM blocks"])[0]
-    assert (routine["Parameter of"], routine["Length (byte)"]) == ("Start response", "1")
-    assert (block["Type"], block["CRC"]) == ("Native", "No")
+    assert (routine["Signal direction"], routine["Length (byte)"]) == ("StartRoutineOut", "1")
+    assert (block["Block management type"], block["Block use CRC"]) == ("NATIVE", "No")
     # No names of AUTOSAR in the titles that are not folded, but they can be looked up
     for sheet in book.worksheets[1:5]:
         names = titles(sheet)
         assert not [
             t for t in names[: names.index("Same as")] if re.match("(Dem|Dcm|NvM|FiM)[A-Z]", t)
         ]
-    faults = book["Faults"]
-    severity = faults.cell(TITLES, titles(faults).index("Severity") + 1)
+    faults = book["Events and DTCs"]
+    severity = faults.cell(TITLES, titles(faults).index("DTC severity") + 1)
     assert severity.comment.text == "AUTOSAR: DemDTC/DemDTCSeverity"
-    lamp = faults.cell(TITLES, titles(faults).index("Lamp is") + 1)
+    lamp = faults.cell(TITLES, titles(faults).index("Indicator behaviour") + 1)
     assert "Not used in your files yet" in lamp.comment.text
 
 
@@ -156,7 +156,7 @@ def test_a_fault_with_all_attributes(forms):
     """Each column gets a value, and the next form has all of them."""
     one = forms()
     book = one.form("faults")
-    sheet, about = book["Faults"], one.get("/lists/faults")
+    sheet, about = book["Events and DTCs"], one.get("/lists/faults")
     folded = [d for d in sheet.column_dimensions.values() if d.hidden and d.outlineLevel == 1]
     assert folded and sum(c["more"] for c in about["columns"]) > 20
     choices = {}
@@ -166,8 +166,8 @@ def test_a_fault_with_all_attributes(forms):
         listed = book["Choices"][area]
         listed = [c[0].value for c in listed] if isinstance(listed, tuple) else [listed.value]
         choices[titles(sheet)[cells.min_col - 1]] = listed
-    line, skip = {}, {"Same as", "Description", "DTC name", "Debounce profile"}
-    own = {"Fault name": "Full", "DTC code": "0xC10500", "Blocked functions": "Fid_New"}
+    line, skip = {}, {"Same as", "Description", "DTC name", "Debounce counter class"}
+    own = {"Event name": "Full", "DTC code": "0xC10500", "Function IDs (FID)": "Fid_New"}
     for number, column in enumerate(about["columns"]):
         title, last = column["title"], column["autosar"].rpartition("/")[2]
         if title in own:
@@ -179,12 +179,12 @@ def test_a_fault_with_all_attributes(forms):
                 f"/Other/{title.replace(' ', '_')}" if last.endswith("Ref")
                 else f"Fnc_{number}" if last.endswith("Fnc") else str(number + 1)
             )  # fmt: skip
-    line["Priority"] = "3"
+    line["DTC priority"] = "3"
     add(sheet, line)
     plan = one.take(book, "faults")
     assert states(plan)["Full"] == "new"
     again = one.form("faults")
-    [full] = [r for r in rows(again["Faults"]) if r["Fault name"] == "Full"]
+    [full] = [r for r in rows(again["Events and DTCs"]) if r["Event name"] == "Full"]
     differs = {t: (v, full.get(t)) for t, v in line.items() if full.get(t) != v}
     assert not differs
     assert one.give(again, "faults")["total"] == 0
@@ -197,40 +197,44 @@ def test_another_debounce_profile(forms):
         book = one.form("faults")
         for title, text in cells.items():
             cell(
-                book["Faults"], "EngineSpeed_ShortToGround_1", title.replace("_", " ")
+                book["Events and DTCs"], "EngineSpeed_ShortToGround_1", title.replace("_", " ")
             ).value = text
         plan = one.take(book, "faults")
-        [row] = [r for r in rows(one.form("faults")["Faults"])
-                 if r["Fault name"] == "EngineSpeed_ShortToGround_1"]  # fmt: skip
-        return plan["total"], row["Debounce profile"], row["Step up"]
+        [row] = [r for r in rows(one.form("faults")["Events and DTCs"])
+                 if r["Event name"] == "EngineSpeed_ShortToGround_1"]  # fmt: skip
+        return plan["total"], row["Debounce counter class"], row["Counter increment step size"]
 
     # Its limits come with it, and nothing else changes
-    assert change(Debounce_profile="Debounce_Slow") == (1, "Debounce_Slow", "8")
-    total, profile, step = change(Debounce_profile="Debounce_Fast", Step_up="32")
+    assert change(Debounce_counter_class="Debounce_Slow") == (1, "Debounce_Slow", "8")
+    total, profile, step = change(
+        Debounce_counter_class="Debounce_Fast", Counter_increment_step_size="32"
+    )
     assert step == "32" and profile not in ("Debounce_Slow", "Debounce_Fast")
 
 
 def test_new_ones_in_all_sheets(forms):
     one = forms()
     book = one.form()
-    add(book["Faults"], {
-        "Fault name": "Oil_Low", "Description": "No oil", "DTC code": "0xC10500",
-        "Severity": "Check immediately", "Blocked functions": "Fid_EngineSpeed, Fid_WheelSpeed",
-        "Blocked when": "Tested",
+    add(book["Events and DTCs"], {
+        "Event name": "Oil_Low", "Description": "No oil", "DTC code": "0xC10500",
+        "DTC severity": "CHECK_IMMEDIATELY",
+        "Function IDs (FID)": "Fid_EngineSpeed, Fid_WheelSpeed",
+        "Inhibition mask": "TESTED",
     })  # fmt: skip
     add(book["DIDs"], {
-        "DID": "0xF450", "DID name": "DID_Oil", "Signal": "Level", "Start byte": "0",
+        "DID": "0xF450", "DID name": "DID_Oil", "Signal": "Level", "Byte position": "0",
         "Length (byte)": "12 bit", "Access": "Read", "Read: All": "x",
-    }, {"Signal": "Heat", "Start byte": "2", "Length (byte)": "2"})  # fmt: skip
+    }, {"Signal": "Heat", "Byte position": "2", "Length (byte)": "2"})  # fmt: skip
     add(book["Routines"], {
-        "RID": "0x0204", "Routine name": "RID_Pump", "Start function": "App_Start",
-        "Parameter of": "Start request", "Parameter": "Time", "Start byte": "0",
+        "RID": "0x0204", "Routine name": "RID_Pump", "Start routine function": "App_Start",
+        "Signal direction": "StartRoutineIn", "Signal": "Time", "Byte position": "0",
         "Length (byte)": "2", "Data type": "UINT16", "Allowed: Extended": "x",
-    }, {"RID": "0x0204", "Routine name": "RID_Pump", "Parameter of": "stop response",
-        "Parameter": "State", "Start byte": "1", "Length (byte)": "1"})  # fmt: skip
+    }, {"RID": "0x0204", "Routine name": "RID_Pump", "Signal direction": "stoproutineout",
+        "Signal": "State", "Byte position": "1", "Length (byte)": "1"})  # fmt: skip
     add(book["NvM blocks"], {
-        "Block name": "NvM_Oil", "Length (byte)": "12", "Type": "Redundant", "CRC": "yes",
-        "CRC type": "CRC16", "Fee block": "/Demo/Fee/NvM_Oil",
+        "Block name": "NvM_Oil", "NV block length (byte)": "12",
+        "Block management type": "REDUNDANT", "Block use CRC": "yes",
+        "Block CRC type": "CRC16", "Fee block": "/Demo/Fee/NvM_Oil",
     })  # fmt: skip
     plan = one.take(book)
     assert states(plan) == dict.fromkeys(("Oil_Low", "DID_Oil", "RID_Pump", "NvM_Oil"), "new")
@@ -299,31 +303,33 @@ def test_a_list_of_the_company(forms):
     plan = one.take([
         ["Fault list", "", ""], ["Project X", "Version 3", ""], [],
         ["Fault", "Owner", "DTC code", "Severity", "Fault text"],
-        ["Oil_Low", "Team 1", "0xC10500", "No severity", "No oil"],
+        ["Oil_Low", "Team 1", "0xC10500", "NO_SEVERITY", "No oil"],
     ], "faults")  # fmt: skip
     assert states(plan) == {"Oil_Low": "new"}
     assert any("Owner" in note for note in plan["notes"])
     # And with the row as it is in Excel, if something is wrong
-    plan = one.give([[], [], ["Fault name", "DTC code"], ["Other", "0xZZ"]], "faults")
+    plan = one.give([[], [], ["Event name", "DTC code"], ["Other", "0xZZ"]], "faults")
     assert plan["errors"][0].startswith("Row 4: ")
-    plan = one.give([["DTC code", "Severity"], ["0xC1", ""]], "faults", 400)
-    assert "no column “Fault name”" in plan["detail"]
+    plan = one.give([["DTC code", "DTC severity"], ["0xC1", ""]], "faults", 400)
+    assert "no column “Event name”" in plan["detail"]
 
 
 @pytest.mark.parametrize(
     "sheet, line, text",
     [
-        ("Faults", {"DTC code": "0xC1"}, "has no"),
-        ("Faults", {"Fault name": "New", "DTC code": "0xC1", "Severity": "Bad"}, "for Severity"),
+        ("Events and DTCs", {"DTC code": "0xC1"}, "has no"),
+        ("Events and DTCs", {"Event name": "New", "DTC code": "0xC1", "DTC severity": "Bad"},
+         "for DTC severity"),
         ("DIDs", {"DID name": "New"}, "needs a “DID”"),
-        ("DIDs", {"DID": "0xF1", "DID name": "New", "Signal": "A", "Start byte": "0",
+        ("DIDs", {"DID": "0xF1", "DID name": "New", "Signal": "A", "Byte position": "0",
                   "Length (byte)": "two"}, "no number of bytes"),
         ("DIDs", {"DID": "0xF1", "DID name": "New", "Access": "Maybe"}, "is not one of: Read"),
-        ("DIDs", {"Signal": "A", "Start byte": "1"}, None),  # one more of the row above
-        ("Routines", {"RID": "0x1", "Routine name": "New", "Parameter": "A"}, "“Parameter of”"),
-        ("Routines", {"RID": "0x1", "Routine name": "New", "Parameter": "A",
-                      "Parameter of": "Pause"}, "is not one of: Start request"),
-        ("NvM blocks", {"Block name": "New", "Type": "Paper"}, "for Type"),
+        ("DIDs", {"Signal": "A", "Byte position": "1"}, None),  # one more of the row above
+        ("Routines", {"RID": "0x1", "Routine name": "New", "Signal": "A"}, "“Signal direction”"),
+        ("Routines", {"RID": "0x1", "Routine name": "New", "Signal": "A",
+                      "Signal direction": "Pause"}, "is not one of: StartRoutineIn"),
+        ("NvM blocks", {"Block name": "New", "Block management type": "Paper"},
+         "for Block management type"),
     ],
 )  # fmt: skip
 def test_mistakes(forms, sheet, line, text):
@@ -352,7 +358,7 @@ def test_sheets_that_are_not_there(forms, client):
     assert "other tables" in one.give(one.form("blocks"), "dids", 400)["detail"]
     # Files without Dem have no sheet for it
     old = forms(old_files())
-    assert "Faults" not in old.form().sheetnames
+    assert "Events and DTCs" not in old.form().sheetnames
     assert [x["list"] for x in old.get("/lists/project")["lists"]] == ["dids", "routines", "blocks"]
     assert client.get(f"{old.base}/lists/faults/form").status_code == 404
 
@@ -394,5 +400,5 @@ def test_descriptions(forms):
 def test_taking_a_value_away(forms):
     one = forms()
     assert one.values(BLOCK, "NvM_Demo_EngineSpeed")["NvMRamBlockDataAddress"]
-    one.take([["Block name", "RAM address"], ["NvM_Demo_EngineSpeed", "-"]], "blocks")
+    one.take([["Block name", "RAM block data address"], ["NvM_Demo_EngineSpeed", "-"]], "blocks")
     assert "NvMRamBlockDataAddress" not in one.values(BLOCK, "NvM_Demo_EngineSpeed")

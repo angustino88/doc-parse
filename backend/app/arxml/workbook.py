@@ -33,7 +33,7 @@ _COLORS = (
 )  # fmt: skip
 _STRICT = {"yes", "access", "tick", "of"}  # other texts are always wrong
 _STEPS = (
-    ("1", "Go to the sheet that you need. Each row is one fault, DID, routine or block."),
+    ("1", "Go to the sheet that you need. Each row is one event, DID, routine or block."),
     ("2", "Change a cell, or fill in the first empty row below for a new one. Many cells have a "
           "list: click the cell, and then the arrow."),
     ("3", "Save the file, and load it on the same page where you downloaded it."),
@@ -43,9 +43,9 @@ _RULES = (
     ("Dark title", "A new one is not complete without it. The cell gets red if it is missing."),
     ("Light title", "Can stay empty. A new one then takes the value of the most similar one that "
                     "is there, or of the one in “Same as”."),
-    ("Empty cell", "In a row that was there, it changes nothing. Only a fault with no “DTC code” "
-                   "and no “DTC name” has no DTC, and with no “Blocked functions”, it blocks "
-                   "nothing."),
+    ("Empty cell", "In a row that was there, it changes nothing. Only an event with no “DTC code” "
+                   "and no “DTC name” has no DTC, and with no “Function IDs (FID)”, it "
+                   "has no inhibition."),
     ("-", "Takes a value away, in DIDs, routines and blocks."),
     ("x", "Put it below each session in which it is possible. Below “All”, no session is checked."),
     ("+", "At the top, above “Same as”: shows all other attributes of AUTOSAR, for those who need "
@@ -128,11 +128,11 @@ class _Book:
         line = {"border": 1, "border_color": "#D5DADF"}
         page.set_row(0, 24)
         page.set_row(2, 48)
-        page.set_row(_TITLES, 32)
+        page.set_row(_TITLES, 62)
         page.write_string(0, 0, form.form.title, style(bold=True, font_size=16))
         text = form.form.text
         if any(c.column.more for c in columns):
-            text += " Rare attributes are folded: click the + above “Same as”."
+            text += " All other attributes are folded: click the + above “Same as”."
         page.write_string(0, form.form.fixed, text, style(font_color="#5A6570"))
         start = 0
         for at, one in enumerate(columns):
@@ -163,6 +163,9 @@ class _Book:
         ]
         for at, one in enumerate(columns):
             width = one.column.width if one.column.title else 11 if one.kind == "tick" else 16
+            words = [len(word) for word in one.title.split()]
+            if not one.raw:  # not more than four lines
+                width = max(width, *(w + 3 for w in words), len(one.title) / 3 + 3)
             folded = {"level": 1, "hidden": True} if one.column.more else {}
             if one.kind == LIKE and columns[-1].column.more:
                 folded = {"collapsed": True}

@@ -85,7 +85,7 @@ function Side({ hub, route }: { hub: Hub; route: Route }) {
         {hub.edit && <>
           <h3>Lists</h3>
           {page('project', 'All in one Excel file')}
-          {page('faults', 'Faults (Dem and FiM)')}
+          {page('faults', 'Events and DTCs (Dem, FiM)')}
           {page('dids', 'DIDs (Dcm)')}
           {page('routines', 'Routines (Dcm)')}
           {page('blocks', 'Blocks (NvM)')}
@@ -141,7 +141,7 @@ function Home({ hub }: { hub: Hub }) {
         <>
           <p className="muted">Change the configuration here, and generate the code from it with your own build tool. Each change leaves all other lines of a file as they are.</p>
           <ol className="way-round">
-            <li><strong>Change</strong><span>Open a kind of container on the left and click a value. Or change many at once in Excel{edit ? <>, with <a href={link('project')}>one file for all faults, DIDs, routines and NvM blocks</a>, or from a <a href={link('network')}>DBC file</a></> : ''}.</span></li>
+            <li><strong>Change</strong><span>Open a kind of container on the left and click a value. Or change many at once in Excel{edit ? <>, with <a href={link('project')}>one file for all events and DTCs, DIDs, routines and NvM blocks</a>, or from a <a href={link('network')}>DBC file</a></> : ''}.</span></li>
             <li><strong>Save to your PC</strong><span><a href={link('changes')}>Look at what changed</a>, and write it into your folder.</span></li>
             <li><strong>Generate</strong><span>Start your build tool as always.</span></li>
             <li><strong>Refresh</strong><span>Click it at the top. <strong>What changed</strong> next to it shows what your change did to the code.</span></li>

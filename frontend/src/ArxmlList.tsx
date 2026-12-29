@@ -27,30 +27,30 @@ const SHARED = 'If only some of those that share one get other values, they get 
 export const LISTS: Record<ListName, Text> = {
   project: {
     title: 'All in one Excel file', one: 'one', column: 'Name',
-    intro: 'One Excel file for the project, with a sheet for faults, DIDs, routines and NvM blocks. It has what is in the configuration now, and empty rows for new ones. Its first sheet says how to fill it in.',
-    more: 'In the sheet for faults, one with no DTC code and no DTC name has no DTC, and one with no Blocked functions blocks nothing.', none: 'There is no Dem, Dcm or NvM in these files.',
+    intro: 'One Excel file for the project, with a sheet for events and DTCs, DIDs, routines and NvM blocks. It has what is in the configuration now, and empty rows for new ones. Its first sheet says how to fill it in.',
+    more: 'An event with no DTC code and no DTC name has no DTC, and one with no Function IDs (FID) has no inhibition.', none: 'There is no Dem, Dcm or NvM in these files.',
   },
   faults: {
-    title: 'Fault list for Dem and FiM', one: 'fault', column: 'Fault',
-    intro: 'One table with a row for each fault: its DTC, how it is detected and healed, and the functions that it blocks. From it come the events and DTCs in Dem, and the functions and inhibitions in FiM.',
-    more: 'If DTC code and DTC name are both empty, the fault has no DTC. If Blocked functions is empty, it blocks nothing. A function that is not there yet is a new one.',
+    title: 'Events and DTCs for Dem and FiM', one: 'event', column: 'Event',
+    intro: 'One table with a row for each DemEventParameter: its DTC, event processing, debouncing, confirmation and aging, indicator, freeze frame and extended data, and the FIDs that it inhibits. From it come DemEventParameter, DemDTC and DemDTCAttributes in Dem, and FiMFID and FiMInhibitionConfiguration in FiM.',
+    more: 'If DTC code and DTC name are both empty, the event has no DTC. If Function IDs (FID) is empty, it has no inhibition. A FID that is not there yet is a new FiMFID.',
     none: 'There are no events of Dem in these files. At least one is needed, with its DTC, so that new ones can be made like it.',
   },
   dids: {
     title: 'List of DIDs', one: 'DID', column: 'DID',
-    intro: 'One table with a row for each signal of a DID: where it is, how long it is, and who can read and write it. From it come DcmDspDid, DcmDspDidSignal, DcmDspData and DcmDspDidInfo.',
+    intro: 'One table with a row for each signal of a DID: its byte position, length and data type, its read and write functions, and the sessions and security levels. From it come DcmDspDid, DcmDspDidSignal, DcmDspData and DcmDspDidInfo.',
     more: `Several DIDs can share a DcmDspDidInfo with its sessions and security levels. ${SHARED}`,
     none: 'There is no Dcm in these files.',
   },
   routines: {
     title: 'List of routines', one: 'routine', column: 'Routine',
-    intro: 'One table with a row for each parameter of a routine: its functions, what goes in and out, and in which sessions it is allowed.',
+    intro: 'One table with a row for each in and out signal of a routine: its start, stop and request results functions, and the sessions and security levels.',
     more: `Several routines can share an authorization. ${SHARED}`,
     none: 'There is no Dcm in these files.',
   },
   blocks: {
     title: 'List of NvM blocks', one: 'block', column: 'Block',
-    intro: 'One table with a row for each NVRAM block: its size, how it is stored, when it is read and written, and its block in Fee or Ea.',
+    intro: 'One table with a row for each NvMBlockDescriptor: block length, management type, CRC, ReadAll and WriteAll, and its block in Fee or Ea.',
     more: 'A new block gets the next free ID. Its block in Fee or Ea has to be made there too.',
     none: 'There is no NvM in these files.',
   },

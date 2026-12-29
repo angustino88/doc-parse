@@ -153,7 +153,7 @@ Click **ARXML** at the top of a project. It has every container of every module,
 A folder with only ARXML files works too, before there is any code.
 
 This is the same for all modules, such as Com, CanIf, PduR, Dem, FiM, NvM and Dcm. Some ways are for some of them only: the
-**lists** of faults (Dem and FiM), DIDs and routines (Dcm) and blocks (NvM), and the DBC file for the CAN messages.
+**lists** of events and DTCs (Dem and FiM), DIDs and routines (Dcm) and blocks (NvM), and the DBC file for the CAN messages.
 
 1. **Change** a value with a click, or many at once.
 2. **Save to my PC** writes the changed files into your folder. **Changed here** shows before what is different.
@@ -189,12 +189,12 @@ too, with only the columns that you want to change. Before anything changes, the
 - Several values, such as the signals of an I-PDU, are in one cell, one in each line.
 
 **One Excel file for the project.** Under **Lists**, **All in one Excel file** gives you a file with what is in the
-configuration now, to change and to add to: a guide, and a sheet for faults, DIDs, routines and NvM blocks. There is also a
+configuration now, to change and to add to: a guide, and a sheet for events and DTCs, DIDs, routines and NvM blocks. There is also a
 file for each of them alone. Fill it in, load it on the same page, look at what will change, and take it over.
 
 | Sheet | One row is | It makes |
 |---|---|---|
-| **Faults** | A fault with its DTC, detection, healing and the functions that it blocks | `DemEventParameter`, `DemDTC` with its attributes, `FiMFID`, `FiMInhibitionConfiguration` |
+| **Events and DTCs** | An event with its DTC, debouncing, confirmation and aging, indicator, freeze frame, and the FIDs that it inhibits | `DemEventParameter`, `DemDTC` with its attributes, `FiMFID`, `FiMInhibitionConfiguration` |
 | **DIDs** | A signal of a DID, with its place, its functions, and who can read and write it | `DcmDspDid`, `DcmDspData`, `DcmDspDidInfo` |
 | **Routines** | A parameter of a routine, with its functions and sessions | `DcmDspRoutine` with start, stop and results, `DcmDspCommonAuthorization` |
 | **NvM blocks** | A block, with its size, CRC, when it is read and written, and its place in Fee or Ea | `NvMBlockDescriptor` |
@@ -202,14 +202,16 @@ file for each of them alone. Fill it in, load it on the same page, look at what 
 - **Dark titles** are needed for a new one. The cell is red as long as it is empty. All others can stay empty, and are then as
   in the most similar one that is there, or as in the one in **Same as**. Above each title is what to write, and its comment
   has the name in AUTOSAR.
-- **All attributes** of AUTOSAR for a fault, a DID, a routine or a block are in the sheet. Those that few projects need are
+- **All attributes** of AUTOSAR for an event, a DID, a routine or a block are in the sheet. Those that few projects need are
   folded: click the **+** above **Same as**. The comment of a title says if your files do not use it yet, and then look if your
   build tool knows it. Only which container several share, such as `DcmDspDidInfoRef`, is not a column. It follows from the
   values. The bits of a mask to control a DID (`DcmDspDidControlEnableMask`) are only in the list under **For experts**.
-- **Another debounce profile** brings its own limits and steps. Those that are still in the row do not count, unless you change
+- **Another debounce counter class** brings its own thresholds and step sizes. Those that are still in the row do not count, unless you change
   them too.
 - **Cells with a choice** have a list to click on, with the containers and values of your files.
-- **Start and length** are in bytes, or `12 bit`.
+- **Titles and values** are the terms of AUTOSAR without their prefix: `DemDebounceBehavior` is **Debounce behavior**, and
+  `DEM_DEBOUNCE_FREEZE` is `FREEZE`. The full names can be written too.
+- **Byte position and length** are in bytes, or `12 bit`.
 - **Sessions** have a column each, such as `Read: Extended`. An `x` means possible. Below `All`, no session is checked.
 - **Several signals or parameters** have a row each. In the rows below the first one, DID and name can be empty.
 - **Several values** are in one cell, one in each line or with commas. `-` takes a value away.
@@ -217,15 +219,15 @@ file for each of them alone. Fill it in, load it on the same page, look at what 
 
 **A list of your own**, as Excel or CSV, works too if its titles are the same. Rows above the titles are no problem, and
 columns that the tool does not know are left out. A list with names of AUTOSAR as titles works as well: `DemOperationCycleRef`
-or `NvMRomBlockDataAddress`, also next to the plain ones. On the page of each list, **For experts** has all attributes that
+or `NvMRomBlockDataAddress`, also next to the ones of the sheet. On the page of each list, **For experts** has all attributes that
 AUTOSAR 4.0.3, 4.2.2 and R22-11 have for it, and those that only your build tool has, if one of your files uses them. What
 nothing uses yet is written as in the standard, and only your build tool can say if it knows it. If two containers have an
 attribute with the same name, the column is `Container/Attribute`.
 
 What happens with a list:
 
-- An empty cell leaves a value as it is, and what is not in the list stays. Only a fault with no DTC code and no DTC name has no
-  DTC, and one with no functions blocks nothing.
+- An empty cell leaves a value as it is, and what is not in the list stays. Only an event with no DTC code and no DTC name has no
+  DTC, and one with no FIDs has no inhibition.
 - What is new is a copy of one that is there, with the next free ID. For Dem and FiM, at least one event, one DTC and one
   inhibition have to be there. DIDs, routines and blocks are made from what the standard says if there is none. Functions, RAM
   and ROM addresses and the block in Fee or Ea are not copied, because two with the same one would be wrong. The page lists
