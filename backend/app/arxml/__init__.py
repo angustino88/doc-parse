@@ -11,6 +11,8 @@
     attributes.py which attributes an event and a DTC can have, and where
     dem.py        all attributes that AUTOSAR has for them
     lists.py      a list of NvM blocks, DIDs or routines, with all that belongs to each
+    forms.py      these lists with plain words, as somebody in a project fills them in
+    workbook.py   the forms as an Excel file, with a guide and a sheet for each
     standard.py   all containers and attributes that AUTOSAR has for Dcm and NvM, from standard/
     compare.py    if two containers or values are the same
     ids.py        numbers that may be there only once

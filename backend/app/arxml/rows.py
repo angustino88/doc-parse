@@ -78,6 +78,12 @@ def values_of(container: Container) -> dict[str, list[str]]:
     return found
 
 
+def _said(container: Container) -> dict[str, list[str]]:
+    """All that somebody reads of a container."""
+    about = {"Description": [container.about]} if container.about else {}
+    return about | values_of(container)
+
+
 def row(draft: Draft, file: str, container: Container) -> dict:
     values = values_of(container)
     state, changed = "", []
@@ -87,13 +93,14 @@ def row(draft: Draft, file: str, container: Container) -> dict:
         if not old:
             state = "new"
         else:
-            was = values_of(old[0])
-            changed = [c for c in values | was if values.get(c) != was.get(c)]
+            was, now = _said(old[0]), _said(container)
+            changed = [c for c in now | was if now.get(c) != was.get(c)]
             state = "changed" if changed else ""
     return {
         "file": file, "print": draft.sum(file)[:16], "number": container.number,
         "name": container.name, "path": container.path, "kind": container.kind,
-        "values": values, "fixed": sorted({v.column for v in container.values if v.fixed}),
+        "about": container.about, "values": values,
+        "fixed": sorted({v.column for v in container.values if v.fixed}),
         "state": state, "changed": changed, "inside": len(container.children),
         "module": container.tag == MODULE,
     }  # fmt: skip
@@ -142,17 +149,17 @@ def difference(file: str, before: Document | None, after: Document | None) -> li
     for (path, at), container in new.items():
         was = names.get(path)
         if container in come and was is None:
-            found.append(_entry(file, "new", container, {}, values_of(container)))
+            found.append(_entry(file, "new", container, {}, _said(container)))
         outer = next((p for p in names if path == p or path.startswith(f"{p}/")), None)
         same = old.get((names[outer] + path[len(outer) :] if outer else path, at))
         if same is None:
             continue
-        a, b = values_of(same), values_of(container)
+        a, b = _said(same), _said(container)
         if was or a != b:
             entry = _entry(file, "renamed" if was else "changed", same, a, b)
             found.append(entry | ({"to": container.name} if was else {}))
     ended = {a for a, _b in renamed}
-    return found + [_entry(file, "gone", c, values_of(c), {}) for c in gone if c not in ended]
+    return found + [_entry(file, "gone", c, _said(c), {}) for c in gone if c not in ended]
 
 
 def _entry(file: str, state: str, container: Container, a: dict, b: dict) -> dict:

@@ -7,6 +7,7 @@ ends, and headers that are missing.
 """
 
 import io
+import re
 import zipfile
 from dataclasses import dataclass
 from uuid import NAMESPACE_URL, uuid5
@@ -781,8 +782,9 @@ def _shifted(text: str, by: int) -> str:
 
 
 def _box(
-    above: str, kind: str, name: str, values: list[tuple[str, str]], inner: tuple | list = ()
-) -> str:
+    above: str, kind: str, name: str, values: list[tuple[str, str]], inner: tuple | list = (),
+    about: str = "",
+) -> str:  # fmt: skip
     """A container. Those inside are functions, which get the path of its definition."""
     own = f"{above}/{kind}"
     texts = [_parameter(own, *v) for v in values]
@@ -796,10 +798,21 @@ def _box(
         for tag, parts in blocks
         if parts
     )
+    said = f'  <DESC>\n    <L-2 L="EN">{about}</L-2>\n  </DESC>\n' if about else ""
     return (
         f'<ECUC-CONTAINER-VALUE UUID="{uuid5(NAMESPACE_URL, own + name + body)}">\n  <SHORT-NAME>{name}</SHORT-NAME>\n'
+        f"{said}"
         f'  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">{own}</DEFINITION-REF>\n{body}</ECUC-CONTAINER-VALUE>'
     )
+
+
+def _in_words(name: str) -> str:
+    """EngineSpeed_ShortToGround_1 becomes “Engine speed: short to ground”."""
+    parts = [
+        re.sub(r"(?<=[a-z])(?=[A-Z])", " ", part).lower()
+        for part in name.split("_") if not part.isdigit()
+    ]  # fmt: skip
+    return ": ".join(parts).capitalize()
 
 
 def _values_file(module: str, boxes: list) -> str:
@@ -967,7 +980,7 @@ def _diagnostic_files() -> dict[str, str]:
                 ("DemOperationCycleRef", f"r {dem}/DemGeneral/IgnitionCycle")], [
                 box("DemDebounceAlgorithmClass", "DemDebounceAlgorithmClass", [], [box(debounce, debounce, [
                     (f"{debounce}ClassRef", f"r {dem}/DemConfigSet/Debounce_{'Slow' if i % 3 else 'Fast'}")])]),
-            ]) for i, e in enumerate(events)),
+            ], _in_words(e)) for i, e in enumerate(events)),
         ]),
     ]  # fmt: skip
     fim_boxes = [box("FiMConfigSet", "FiMConfigSet", [], [
@@ -983,7 +996,7 @@ def _diagnostic_files() -> dict[str, str]:
             ("NvMBlockManagementType", "e NVM_BLOCK_NATIVE"), ("NvMBlockUseCrc", "b false"),
             ("NvMSelectBlockForReadAll", "b true"), ("NvMRamBlockDataAddress", f"s &amp;Demo_Ram_{i + 1}")], [
             box("NvMTargetBlockReference", "NvMTargetBlockReference", [], [
-                box("NvMFeeRef", "NvMFeeRef", [("NvMNameOfFeeBlock", f"r /Demo/Fee/{n}")])])])
+                box("NvMFeeRef", "NvMFeeRef", [("NvMNameOfFeeBlock", f"r /Demo/Fee/{n}")])])], _in_words(n[4:]))
             for i, n in enumerate(blocks)),
     ]  # fmt: skip
     dcm_boxes = [box("DcmConfigSet", "DcmConfigSet", [], [
@@ -1006,7 +1019,7 @@ def _diagnostic_files() -> dict[str, str]:
             *(box("DcmDspDid", f"DID_{n}", [
                 ("DcmDspDidIdentifier", f"i {id}"), ("DcmDspDidUsed", "b true"), ("DcmDspDidInfoRef", f"r {dcm}/DidInfo_{way}")], [
                 box("DcmDspDidSignal", "Signal", [
-                    ("DcmDspDidDataPos", "i 0"), ("DcmDspDidDataRef", f"r {dcm}/Data_{n}")])])
+                    ("DcmDspDidDataPos", "i 0"), ("DcmDspDidDataRef", f"r {dcm}/Data_{n}")])], _in_words(n))
                 for n, id, _size, way in dids),
             box("DcmDspCommonAuthorization", "Authorization_Extended", [
                 ("DcmDspCommonAuthorizationSessionRef", f"r {dcm}/DcmDspSession/Extended")]),
@@ -1015,7 +1028,7 @@ def _diagnostic_files() -> dict[str, str]:
                 ("DcmDspCommonAuthorizationRef", f"r {dcm}/Authorization_Extended")], [
                 box("DcmDspStartRoutine", "Start", [("DcmDspStartRoutineFnc", f"s Demo_Start_{n}")], [
                     box("DcmDspStartRoutineOut", "Out", [], [box("DcmDspStartRoutineOutSignal", "Result", [
-                        ("DcmDspRoutineSignalPos", "i 0"), ("DcmDspRoutineSignalLength", "i 8"), ("DcmDspRoutineSignalType", "e UINT8")])])])])
+                        ("DcmDspRoutineSignalPos", "i 0"), ("DcmDspRoutineSignalLength", "i 8"), ("DcmDspRoutineSignalType", "e UINT8")])])])], _in_words(n))
                 for n, id in (("SelfTest", 0x0203), ("EraseMemory", 0xFF00))),
         ]),
     ])]  # fmt: skip

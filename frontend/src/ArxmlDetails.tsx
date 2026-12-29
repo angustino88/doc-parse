@@ -28,6 +28,7 @@ export function ArxmlDetails({ hub, path, file, onClose }: { hub: Hub; path: str
     <aside className="details arxml-details" aria-label="Details of the container">
       <div className="line"><h2 className="wrap">{row.name}</h2><span className="spacer" /><button className="quiet" onClick={onClose}>Close</button></div>
       <p className="muted small wrap">{row.path}<br />{fileName(row.file)}</p>
+      {row.about && <p className="wrap">{row.about}</p>}
       {row.others.length > 0 && <p className="warned small">Another part of it is in {row.others.map(fileName).join(', ')}.</p>}
       {canMove && <div className="buttons"><button onClick={() => setDialog('rename')}>Rename</button><button onClick={() => setDialog('copy')}>Copy</button><button onClick={() => setDialog('delete')}>Delete</button></div>}
       <dl>

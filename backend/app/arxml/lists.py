@@ -17,7 +17,7 @@ and columns there are comes from the files and from AUTOSAR, see standard.py, an
 A new one is a copy of the one that fits best, with other names and values. What it names can be
 its own, such as DcmDspData, and then it gets its own copy. Or several share it, such as
 DcmDspDidInfo. If only some of these get other values, they get another one, and the others
-keep theirs. A list never deletes anything.
+keep theirs. A list never deletes anything. A cell with “-” takes a value away.
 """
 
 import re
@@ -36,7 +36,8 @@ from app.arxml.draft import Draft
 from app.arxml.edits import Edit
 from app.errors import ToolError
 
-NAME, LIKE = "Name", "Like"
+NAME, LIKE, ABOUT = "Name", "Like", "Description"
+NOTHING = "-"  # in a cell: no value, or no such container
 _NAME = ""  # the name of a container, between the columns that it has
 
 
@@ -182,6 +183,7 @@ class Item:
     there: dict[At, Container]
     values: dict[At, Texts]
     names: dict[At, str]  # of containers that are not there yet, but others will name them
+    about: str = ""  # its description
     changed: bool = False
     why: list[str] = field(default_factory=list)
 
@@ -464,6 +466,7 @@ class Items:
         """With the fields instead of the names of the columns."""
         root = plain(self.list.root)
         words = {"name": NAME, "shortname": NAME, root: NAME, "like": LIKE, "sameas": LIKE}
+        words |= {"description": ABOUT, "desc": ABOUT}
         known: dict[str, Field | str] = {}
         for column in rows[0][1] if rows else {}:
             if found := words.get(plain(column)) or self.by_name.get(plain(column)):
@@ -492,6 +495,7 @@ class Items:
             )
         root = by_name[name][0] if by_name[name] else None
         item = Item(name, lines[0][0], root, root, self.there[root] if root else {}, {}, {})
+        item.about = next((a for _n, row in lines if (a := row.get(ABOUT, "").strip())), "")
         rows: dict[tuple[At, str], int] = {}
         for number, row in lines:
             cells = {
@@ -544,6 +548,10 @@ class Items:
         return found
 
     def _read(self, item: Item, field: Field, at: At, texts: list[str]) -> list[str]:
+        if texts == [NOTHING] and not self._is_id(field):
+            if field.place.many and field.column == _NAME:
+                raise ToolError(f"A list deletes no {field.container}. Delete it in its table.")
+            return []
         if field.column == _NAME:
             container = item.there.get(at)
             if len(texts) > 1 or (container and item.root and container.name != texts[0]):
@@ -603,7 +611,7 @@ class Items:
         return [
             (values.get(_NAME) or [place.last])[0]
             for (place, at), values in item.values.items()
-            if not place.hop and (place, at) not in item.there and values
+            if not place.hop and (place, at) not in item.there and any(values.values())
         ]  # fmt: skip
 
     # New ones
@@ -648,7 +656,10 @@ class Items:
         places: Counter[Container] = Counter()
         same: Counter[Container] = Counter()
         for at, values in item.values.items():
-            places.update(self._having.get(at, ()))
+            if values.get(_NAME) == []:
+                places.subtract(self._having.get(at, ()))
+            elif any(values.values()):
+                places.update(self._having.get(at, ()))
             for column, texts in values.items():
                 for text in texts if column != _NAME else ():
                     same.update(set(self._having.get((*at, column, normal(text)), ())))
@@ -725,16 +736,17 @@ class Items:
         before = None if new else now
         wants.append(Want(item, place, at, base, wish, before, name, alone))
 
-    def _less(self, wish: Wish, base: Container | None, place: Place) -> Wish:
+    def _less(
+        self, wish: Wish, base: Container | None = None, place: Place | None = None
+    ) -> Wish:  # fmt: skip
         """Without what the container already has."""
-        if base is None:
-            return wish
-        there, found = self._in_unit(place, base), Wish()
+        there, found = self._in_unit(place, base) if base else {}, Wish()
         for key, values in wish.items():
             container = there.get(key)
             left = {
                 c: t for c, t in values.items()
-                if not container or (c != _NAME and not alike(texts_of(container, c), t))
+                if (t if not container else not t if c == _NAME
+                    else not alike(texts_of(container, c), t))
             }  # fmt: skip
             if left:
                 found[key] = left
@@ -769,6 +781,8 @@ class Items:
         wish = next((w.wish for w in own if w.wish), None)
         if not wish or any(w.name or not _equal(w.wish, wish) for w in own):
             return wants
+        if any(values.get(_NAME) == [] for values in wish.values()):
+            return wants  # nothing is deleted, so they get another one
         if self._others(base) or not self.users[base] <= {
             (w.item.root, w.place, w.at) for w in own
         }:
@@ -843,6 +857,9 @@ class Items:
                 kind = kind.rpartition("/")[0]
             kind = f"{prefix}/{inside}" if inside else prefix
             wanted |= {(kind, at, c): t for c, t in values.items() if c != _NAME}
+            if values.get(_NAME) == []:
+                wanted = {k: t for k, t in wanted.items() if not f"{k[0]}/".startswith(f"{kind}/")}
+        wanted = {k: t for k, t in wanted.items() if t or k[2] == _NAME}
         for one in self.kinds[want.place.kind]:
             found = _sign(one)
             if one not in self.touched and found.keys() == wanted.keys():
@@ -876,9 +893,10 @@ class Items:
             self._drop(base, copy, name)
         self._copy(base, path, copy)
         if not want.alone and not want.name:
+            others = {root for root, _place, _at in self.users[base]} - {item.root}
+            why = "is also for others" if others else "stays as it is"
             self.edit.notes.append(
-                f"{base.name} is also for others, so there is a new {name} like it, for "
-                f"{item.name}."
+                f"{base.name} {why}, so there is a new {name} like it, for {item.name}."
             )
         return path
 
@@ -910,21 +928,31 @@ class Items:
         if item.root:
             wish = self._less(wish, item.root, self.root)
             self._plan(item.root, self.root, 0, wish, copy, item.name)
+            if copy.without:
+                raise ToolError(
+                    f"A list deletes no {copy.without[0].last}. Delete the one of “{item.name}” in "
+                    "its table."
+                )
             item.changed |= self._change(item.root, copy)
+            if item.about:
+                about = "" if item.about == NOTHING else item.about
+                item.changed |= self.edit.describe(self.file_of[item.root], item.root, about)
             return
+        item.about = "" if item.about == NOTHING else item.about
         if not item.model:
             above = self.root.kind.rpartition("/")[0]
             if not self.kinds[above]:
                 raise ToolError(f"There is no {above.rpartition('/')[2]} in these files for it.")
             parent = self.kinds[above][0]
             path = self.edit.free(parent.path, item.name)
-            fresh = self._fresh(self.file_of[parent], path, self.root, 0, wish)
+            fresh = self._fresh(self.file_of[parent], path, self.root, 0, self._less(wish))
+            fresh.about = item.about
             self.edit.of(self.file_of[parent]).add(parent, fresh)
             return
         path = self.edit.free(item.model.path.rpartition("/")[0], item.name)
         self._plan(item.model, self.root, 0, wish, copy, item.name, True)
         self._drop(item.model, copy, item.name)
-        self._copy(item.model, path, copy)
+        self._copy(item.model, path, copy, item.about)
 
     def _change(self, container: Container, copy: Copy) -> bool:
         file = self.file_of[container]
@@ -940,14 +968,16 @@ class Items:
                 self.edit.of(file).add(containers[number], one)
         return done
 
-    def _copy(self, model: Container, path: str, copy: Copy) -> None:
-        self.edit.of(self.file_of[model]).add(model.parent, self._element(model, path, copy))
+    def _copy(self, model: Container, path: str, copy: Copy, about: str = "") -> None:
+        """A description is not for the copy too."""
+        element = self._element(model, path, copy, about)
+        self.edit.of(self.file_of[model]).add(model.parent, element)
 
-    def _element(self, model: Container, path: str, copy: Copy) -> bytes:
+    def _element(self, model: Container, path: str, copy: Copy, about: str = "") -> bytes:
         changes = self.edit.of(self.file_of[model])
         return changes.copy(
             model, path.rpartition("/")[2], {model.path: path}, copy.own, self.edit.patterns,
-            copy.inner, copy.without, copy.names,
+            copy.inner, copy.without, copy.names, about,
         )  # fmt: skip
 
     def _plan(
@@ -979,6 +1009,8 @@ class Items:
                         )  # fmt: skip
                 if new and ats:
                     copy.without += there[max(ats) + 1 :]
+            elif there and wish.get((inner.inside, at), {}).get(_NAME) == []:
+                copy.without.append(there[0])
             elif there:
                 self._plan(there[0], inner, at, wish, copy, name, new)
             elif wish.has(inner, at):
@@ -1157,14 +1189,3 @@ def write(draft: Draft, scope: str, path: Path, name: str, all: bool = False) ->
         path, LISTS[name].title, name, items.header(all), items.lines(),
         [("scope", scope), ("print", draft.print)], choices,
     )  # fmt: skip
-
-
-def take(edit: Edit, about: dict[str, str], sheets: list, name: str) -> Items:
-    """`about` and `sheets` are from sheet.read."""
-    if not sheets or sheets[0][1] != name:
-        raise ToolError(f"This file has other tables. This page is for {LISTS[name].title}.")
-    if about.get("print", edit.draft.print) != edit.draft.print:
-        edit.notes.append(sheet.OLDER)
-    items = Items(edit, LISTS[name])
-    items.run(sheets[0][2])
-    return items

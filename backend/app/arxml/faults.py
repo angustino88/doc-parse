@@ -34,9 +34,11 @@ from app.errors import ToolError
 
 KIND = "faults"  # what the hidden sheet of our own file says
 EVENT, LIKE, DTC, CODE, FUNCTIONS = "Event", "Like", "DTC", "DTC code", "Functions"
+ABOUT = "Description"
 _ALSO = {
     EVENT: ("event", "eventname", "name", "demeventparameter", "demevent"),
     LIKE: ("like", "sameas", "copyof"),
+    ABOUT: ("description", "desc"),
     DTC: ("dtc", "dtcname", "demdtc", "demdtcclass"),
     CODE: ("dtccode", "dtcvalue", "udsdtc", "demdtcvalue", "demudsdtc"),
     FUNCTIONS: ("functions", "function", "fid", "fids", "blockedfunctions", "inhibitedfunctions"),
@@ -67,6 +69,7 @@ class New:
     model: Container
     path: str
     values: dict[Key, list[str]] = field(default_factory=dict)
+    about: str = ""
 
 
 @dataclass
@@ -399,6 +402,8 @@ class Faults:
     def _update(self, event: Container, row: dict[str, str]) -> tuple[str, list[str]]:
         said, why = self._row(row, "event"), []
         done = self._put_all(event, said)
+        if about := row.get(ABOUT, "").strip():
+            done |= self.edit.describe(self.file_of[event], event, "" if about == "-" else about)
         path, touched = self._dtc(row, event)
         done |= touched
         self.named.add(path or "")
@@ -694,7 +699,8 @@ class Faults:
         path, _touched = self._dtc(row, None)
         self.named.add(path or "")
         where = self.edit.free(model.path.rpartition("/")[0], name)
-        new = New(model, where)
+        about = row.get(ABOUT, "").strip()
+        new = New(model, where, about="" if about == "-" else about)
         new.values[model.kind, 0, _EVENT_ID] = self._number(model, _EVENT_ID)
         for column in _DTC_REFS:
             if model.of(column):
@@ -754,15 +760,17 @@ class Faults:
         inner = defaultdict(list)
         for parent, one in self._made(new.model, new.path.rpartition("/")[2], rest):
             inner[parent.number].append(one)
-        self._copy_with(new.model, new.path, own, inner)
+        self._copy_with(new.model, new.path, own, inner, new.about)
 
     def _copy_with(
-        self, model: Container, path: str, own: dict[int, dict], inner: dict | None = None
+        self, model: Container, path: str, own: dict[int, dict], inner: dict | None = None,
+        about: str | None = None,
     ) -> None:  # fmt: skip
         changes, patterns = self.edit.of(self.file_of[model]), self.edit.patterns
         moved = {model.path: path}
         name = path.rpartition("/")[2]
-        changes.add(model.parent, changes.copy(model, name, moved, own, patterns, inner))
+        copy = changes.copy(model, name, moved, own, patterns, inner, about=about)
+        changes.add(model.parent, copy)
 
     def _made(
         self, root: Container, event: str, values: dict[Key, list[str]]
@@ -985,14 +993,3 @@ def write(draft: Draft, scope: str, path: Path, all: bool = False) -> None:
         path, "Fault list", KIND, faults.header(all), faults.lines(),
         [("scope", scope), ("print", draft.print)], choices,
     )  # fmt: skip
-
-
-def take(edit: Edit, about: dict[str, str], sheets: list) -> Faults:
-    """`about` and `sheets` are from sheet.read."""
-    if not sheets or sheets[0][1] != KIND:
-        raise ToolError("This file has other tables. Load it above the table of a container.")
-    if about.get("print", edit.draft.print) != edit.draft.print:
-        edit.notes.append(sheet.OLDER)
-    faults = Faults(edit)
-    faults.run(sheets[0][2])
-    return faults

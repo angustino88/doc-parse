@@ -13,7 +13,7 @@ export interface Overview { files: ArxmlFile[]; steps: Step[]; print: string; ki
 /** `fixed`: columns with parts of their own, which can only be read */
 export interface ArxmlRow {
   file: string; print: string; number: number; name: string; path: string; kind: string; values: Record<string, string[]>
-  fixed: string[]; state: '' | 'new' | 'changed'; changed: string[]; inside: number; module: boolean
+  about: string; fixed: string[]; state: '' | 'new' | 'changed'; changed: string[]; inside: number; module: boolean
 }
 /** `used`: something in the files has it. The others are those of AUTOSAR, and `release` is there if only one has it. */
 export interface ArxmlColumn { name: string; type: string; reference: boolean; many: boolean; choices: string[]; used: boolean; release: string }
@@ -33,11 +33,12 @@ export interface NetworkPlan extends Plan {
   options: { nodes: { name: string; rx: number; tx: number }[]; controllers: string[]; models: { rx: string[]; tx: string[] }; order: string; messages: number }
 }
 
-/** The lists with a row for each event, NVRAM block, DID or routine. */
-export type ListName = 'faults' | 'blocks' | 'dids' | 'routines'
+/** The lists with a row for each event, NVRAM block, DID or routine. `project`: all of them in one file */
+export type ListKind = 'faults' | 'blocks' | 'dids' | 'routines'
+export type ListName = ListKind | 'project'
 export interface ListPlan extends Plan {
   errors: string[]
-  rows: { name: string; state: 'new' | 'changed' | 'same' | 'gone'; why: string }[]
+  rows: { list: ListKind; name: string; state: 'new' | 'changed' | 'same' | 'gone'; why: string }[]
 }
 
 export const arxmlPath = (project: string) => `/projects/${encodeURIComponent(project)}/arxml`

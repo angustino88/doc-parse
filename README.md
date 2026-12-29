@@ -153,7 +153,7 @@ Click **ARXML** at the top of a project. It has every container of every module,
 A folder with only ARXML files works too, before there is any code.
 
 This is the same for all modules, such as Com, CanIf, PduR, Dem, FiM, NvM and Dcm. Some ways are for some of them only: the
-**lists** of faults (Dem and FiM), blocks (NvM), DIDs and routines (Dcm), and the DBC file for the CAN messages.
+**lists** of faults (Dem and FiM), DIDs and routines (Dcm) and blocks (NvM), and the DBC file for the CAN messages.
 
 1. **Change** a value with a click, or many at once.
 2. **Save to my PC** writes the changed files into your folder. **Changed here** shows before what is different.
@@ -188,56 +188,52 @@ too, with only the columns that you want to change. Before anything changes, the
 - A container that is not in the file stays, unless you tick **Delete the containers that are not in the file**.
 - Several values, such as the signals of an I-PDU, are in one cell, one in each line.
 
-**Fault list for Dem and FiM.** One table with a row for each event makes all that belongs to it: the event with its
-debouncing, the DTC, the functions, and the inhibitions between them. Download the list of what is there and change it, or
-load one of your own as Excel or CSV. The first row has the names of the columns:
+**One Excel file for the project.** Under **Lists**, **All in one Excel file** gives you a file with what is in the
+configuration now, to change and to add to: a guide, and a sheet for faults, DIDs, routines and NvM blocks. There is also a
+file for each of them alone. Fill it in, load it on the same page, look at what will change, and take it over.
 
-| Column | |
-|---|---|
-| `Event` | Its name. Only this one is needed |
-| `DTC`, `DTC code` | The code as `0xC10011`, `C10011` or `U0100-11`. With only the code, the DTC with this code is taken. If there is none, the event's own DTC gets the code if no other event has it, or else a new DTC is made. If both are empty, the event has no DTC |
-| `Functions` | The FIDs that it blocks, one in each line or with commas. With a mask, `Fid_Name: FIM_TESTED`. If it is empty, the event blocks nothing |
-| `Like` | Another event that a new one is made like. Else it is the one that fits best |
-| All others | Attributes by their names, such as `DemOperationCycleRef` or `DemDTCPriority`. An empty cell leaves the value as it is |
+| Sheet | One row is | It makes |
+|---|---|---|
+| **Faults** | A fault with its DTC, detection, healing and the functions that it blocks | `DemEventParameter`, `DemDTC` with its attributes, `FiMFID`, `FiMInhibitionConfiguration` |
+| **DIDs** | A signal of a DID, with its place, its functions, and who can read and write it | `DcmDspDid`, `DcmDspData`, `DcmDspDidInfo` |
+| **Routines** | A parameter of a routine, with its functions and sessions | `DcmDspRoutine` with start, stop and results, `DcmDspCommonAuthorization` |
+| **NvM blocks** | A block, with its size, CRC, when it is read and written, and its place in Fee or Ea | `NvMBlockDescriptor` |
 
-All attributes that AUTOSAR 4.0.3, 4.2.2 and R22-11 have for an event and a DTC can be columns, and also those that only your
-build tool has, if one of your files uses them. The page lists them all with their values. With **Also attributes that are not
-used yet**, the downloaded list has a column for each. What nothing uses yet is written as in the standard, and only your build
-tool can say if it knows it.
+- **Dark titles** are needed for a new one. The cell is red as long as it is empty. All others can stay empty, and are then as
+  in the most similar one that is there, or as in the one in **Same as**. Above each title is what to write, and its comment
+  has the name in AUTOSAR.
+- **Cells with a choice** have a list to click on, with the containers and values of your files.
+- **Start and length** are in bytes, or `12 bit`.
+- **Sessions** have a column each, such as `Read: Extended`. An `x` means possible. Below `All`, no session is checked.
+- **Several signals or parameters** have a row each. In the rows below the first one, DID and name can be empty.
+- **Several values** are in one cell, one in each line or with commas. `-` takes a value away.
+- **The description** is the one of the container in the ARXML file (`DESC`). Your AUTOSAR editor has it too.
 
-- What is new is a copy of one that is there, with the next free ID. So at least one event, one DTC and one inhibition have
-  to be there, and it works with the names of AUTOSAR 4.0 (`DemDTCClass`) and of 4.2 and later (`DemDTC`).
-- Priority, aging, memory, freeze frame and extended data of a DTC are in `DemDTCAttributes`, and the limits for debouncing in
-  classes such as `DemDebounceCounterBasedClass`. Several DTCs or events share one of these. If all of them get the same new
-  value, it is changed. If only some do, they get another one that has these values, or a new one, and the page says so.
-- Warning lamps (`DemIndicatorAttribute`) and callbacks are made if an event does not have them yet. A second lamp has a 2 after
-  the name, such as `DemIndicatorRef 2`. The kind of debouncing of an event that is there cannot be changed here.
-- What an attribute only names, such as a freeze frame class or an operation cycle, has to be there already.
-- Several events can have the same DTC. Then their rows have to say the same about it.
-- An event that is not in the list stays, and also a DTC that no event has any more. Only inhibitions are deleted.
-- A function with an unknown name is a new one, and the page lists them, because it can also be a typing mistake.
+**A list of your own**, as Excel or CSV, works too if its titles are the same. Rows above the titles are no problem, and
+columns that the tool does not know are left out. A list with names of AUTOSAR as titles works as well: `DemOperationCycleRef`
+or `NvMRomBlockDataAddress`, also next to the plain ones. On the page of each list, **For experts** has all attributes that
+AUTOSAR 4.0.3, 4.2.2 and R22-11 have for it, and those that only your build tool has, if one of your files uses them. What
+nothing uses yet is written as in the standard, and only your build tool can say if it knows it. If two containers have an
+attribute with the same name, the column is `Container/Attribute`.
 
-**Lists of NvM blocks, DIDs and routines.** They work like the fault list: one table with a row for each block, DID or
-routine, and a column for each attribute, also of the containers that belong to it.
+What happens with a list:
 
-| List | Makes |
-|---|---|
-| **Blocks (NvM)** | `NvMBlockDescriptor`, with its place in Fee or Ea, its callbacks and its ciphering |
-| **DIDs (Dcm)** | `DcmDspDid` with its signals, `DcmDspData`, and `DcmDspDidInfo` with read, write and control |
-| **Routines (Dcm)** | `DcmDspRoutine` with start, stop, result and their signals, and its `DcmDspCommonAuthorization` |
-
-- Only `Name` is needed. A new DID or routine needs its identifier too, as `0xF190`. A new block without a number gets the next
-  free one.
-- A DID with several signals has a row for each, all with the same `Name`. `DcmDspDidSignal` has the name of the signal. With a
-  new name it is one more signal, which needs its `DcmDspDidDataPos` and gets its own `DcmDspData`.
-- Several DIDs can have the same `DcmDspDidInfo`, and several routines the same authorization. If all of them get the same new
-  value, it is changed. If only some do, they get another one, and the page says so.
-- What is new is a copy of one that is there, or of the one in `Like`. If there is none, it is made from what the standard says.
-  Functions, RAM and ROM addresses and the block in Fee or Ea are not copied, because two with the same one would be wrong. The
-  page lists where they are missing.
+- An empty cell leaves a value as it is, and what is not in the list stays. Only a fault with no DTC code and no DTC name has no
+  DTC, and one with no functions blocks nothing.
+- What is new is a copy of one that is there, with the next free ID. For Dem and FiM, at least one event, one DTC and one
+  inhibition have to be there. DIDs, routines and blocks are made from what the standard says if there is none. Functions, RAM
+  and ROM addresses and the block in Fee or Ea are not copied, because two with the same one would be wrong. The page lists
+  where they are missing.
+- With only a DTC code, the DTC with this code is taken. If there is none, the event's own DTC gets the code if no other event
+  has it, or else a new DTC is made. Several events can have the same DTC, and then their rows have to say the same about it.
+- Several DTCs, events, DIDs or routines can share one container, such as `DemDTCAttributes`, `DemDebounceCounterBasedClass`,
+  `DcmDspDidInfo` or an authorization. If all of them get the same new value, it is changed. If only some do, they get another
+  one that has these values, or a new one, and the page says so.
+- Warning lamps and callbacks are made if an event does not have them yet. The kind of debouncing of an event that is there
+  cannot be changed here.
+- What a value only names, such as an operation cycle, a session or a freeze frame class, has to be there already. A function
+  (FID) with an unknown name is a new one, and the page lists them, because it can also be a typing mistake.
 - The block in Fee or Ea itself has to be made in its own table. A block that is in Fee cannot move to Ea in the list.
-- If two containers have a column with the same name, it is `Container/Column`, as in the downloaded list.
-- An empty cell leaves the value as it is, and nothing is deleted.
 
 **All attributes of Dcm and NvM.** For these two, the tool knows all containers and attributes of AUTOSAR 4.0.3, 4.2.2 and
 R22-11, also outside of the lists: sessions, security, services, protocols, PIDs, or `NvMCommon`. In a table, tick **Also

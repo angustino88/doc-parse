@@ -84,6 +84,13 @@ class Edit:
                 self.check(container.kind, column, texts)
                 self.of(file).set(container, column, texts)
 
+    def describe(self, file: str, container: Container, text: str) -> bool:
+        """Another description. Returns whether it is not the same as before."""
+        if (text := " ".join(text.split())) == container.about:
+            return False
+        self.of(file).describe(container, text)
+        return True
+
     def check(self, kind: str, column: str, texts: list[str]) -> None:
         """What is surely wrong is refused. What is only unusual gets a note."""
         pattern = self.patterns.find(kind, column)

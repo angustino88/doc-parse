@@ -12,7 +12,8 @@ Several values are in one cell, each in a line of its own. When it comes back:
 import csv
 import io
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from itertools import chain, islice
 from pathlib import Path
 
 import xlsxwriter
@@ -25,8 +26,8 @@ from app.arxml.rows import of_kind, table, values_of
 from app.errors import ToolError
 
 FIXED = ("Name", "Parent", "File")
-_ABOUT = "doc-parse"  # a hidden sheet that says what the others are
-_LONGEST = 32_767  # that a cell of Excel can have
+ABOUT = "doc-parse"  # a hidden sheet that says what the others are
+LONGEST = 32_767  # that a cell of Excel can have
 _CUT = "(too long for Excel, and not changed by an import)"
 _MOST_ROWS = 200_000
 _MOST_UNPACKED = 500_000_000
@@ -36,6 +37,9 @@ OLDER = (
     "are set back to those of this file, so look at the list."
 )
 
+_MOST_ABOVE = 20  # rows before the names of the columns
+
+Titles = Callable[[str], Callable[[str], bool]]
 Rows = Iterable[tuple[int, dict[str, str]]]  # the number of the row, and its texts by column
 
 
@@ -47,7 +51,7 @@ def write_excel(draft: Draft, scope: str, kinds: list[str], path: Path, all: boo
             {"bold": True, "bg_color": "#EEF1F4", "bottom": 1, "num_format": "@"}
         )
         cell = book.add_format({"num_format": "@", "valign": "top", "text_wrap": True})
-        about, used = [("scope", scope), ("print", draft.print)], {_ABOUT}
+        about, used = [("scope", scope), ("print", draft.print)], {ABOUT}
         for kind in kinds:
             rows, columns = table(documents, kind, all)
             names = [*FIXED, *(c["name"] for c in columns)]
@@ -63,10 +67,10 @@ def write_excel(draft: Draft, scope: str, kinds: list[str], path: Path, all: boo
             for number, (file, container) in enumerate(rows, 1):
                 for at, text in enumerate(_texts(file, container, names)):
                     if text:
-                        text = text if len(text) <= _LONGEST else _CUT
+                        text = text if len(text) <= LONGEST else _CUT
                         sheet.write_string(number, at, text, cell)
             sheet.autofilter(0, 0, max(1, len(rows)), len(names) - 1)
-        sheet = book.add_worksheet(_ABOUT)
+        sheet = book.add_worksheet(ABOUT)
         for number, pair in enumerate(about):
             for at, text in enumerate(pair):
                 sheet.write_string(number, at, text)
@@ -98,7 +102,7 @@ def write_table(
             for at, name in enumerate(names):
                 if text := row.get(name, ""):
                     longest[at] = max(longest[at], *(len(t) + 2 for t in text.split("\n")))
-                    text = text if len(text) <= _LONGEST else _CUT
+                    text = text if len(text) <= LONGEST else _CUT
                     sheet.write_string(number, at, text, cell)
         for at, name in enumerate(names):
             sheet.set_column(at, at, min(50, longest[at]), cell)
@@ -109,7 +113,7 @@ def write_table(
                     "validate": "list", "source": offered, "error_type": "information",
                 })  # fmt: skip
         sheet.autofilter(0, 0, max(1, number), len(names) - 1)
-        hidden = book.add_worksheet(_ABOUT)
+        hidden = book.add_worksheet(ABOUT)
         for line, pair in enumerate([*about, (title, kind)]):
             for at, text in enumerate(pair):
                 hidden.write_string(line, at, text)
@@ -136,19 +140,20 @@ def _title(name: str, used: set[str]) -> str:
 
 
 def read(
-    name: str, data: bytes, kind: str, key: str = "Name"
+    name: str, data: bytes, kind: str, key: str = "Name", titles: Titles | None = None
 ) -> tuple[dict[str, str], list[tuple[str, str, Rows]]]:
     """What the file says about itself, and its sheets: title, kind and rows. Each needs the
-    column `key`, if there is one."""
+    column `key`, if there is one. With `titles`, the names of the columns do not have to be in
+    the first row, because it says for a kind if a text is one of them."""
     if name.lower().endswith((".xlsx", ".xlsm")):
-        return _read_excel(data, kind, key)
+        return _read_excel(data, kind, key, titles)
     if name.lower().endswith((".csv", ".txt")):
-        return {}, [("", kind, _read_csv(data, key))]
+        return {}, [("", kind, _read_csv(data, key, titles and titles(kind)))]
     raise ToolError("Choose an Excel file (.xlsx) or a CSV file.")
 
 
 def _read_excel(
-    data: bytes, kind: str, key: str
+    data: bytes, kind: str, key: str, titles: Titles | None
 ) -> tuple[dict[str, str], list[tuple[str, str, Rows]]]:
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -156,11 +161,11 @@ def _read_excel(
                 raise ToolError("This Excel file is too large.", 413)
         book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
         about = {}
-        if _ABOUT in book.sheetnames:
-            for line in book[_ABOUT].iter_rows(values_only=True, max_col=2):
+        if ABOUT in book.sheetnames:
+            for line in book[ABOUT].iter_rows(values_only=True, max_col=2):
                 if line and line[0]:
                     about[str(line[0])] = str(line[1] or "") if len(line) > 1 else ""
-        sheets = [s for s in book.worksheets if s.title != _ABOUT]
+        sheets = [s for s in book.worksheets if s.title != ABOUT]
         if about:
             chosen = [(s, about[s.title]) for s in sheets if s.title in about]
         else:  # not from here: the first one is for what the page shows
@@ -168,7 +173,7 @@ def _read_excel(
         found = []
         for sheet, of in chosen:
             lines = ([_as_text(v) for v in row] for row in sheet.iter_rows(values_only=True))
-            found.append((sheet.title, of, _named(lines, key)))
+            found.append((sheet.title, of, _named(lines, key, titles and titles(of))))
         return about, found
     except ToolError:
         raise
@@ -187,29 +192,38 @@ def _as_text(value: object) -> str:
     return str(value)
 
 
-def _read_csv(data: bytes, key: str) -> Rows:
+def _read_csv(data: bytes, key: str, is_title: Callable[[str], bool] | None) -> Rows:
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
         text = data.decode("cp1252", "replace")
-    first = text.partition("\n")[0]
+    # In more than one row, because the first ones can be a heading without any
+    first = "".join(islice(io.StringIO(text), _MOST_ABOVE if is_title else 1))
     delimiter = max(";,\t", key=first.count)  # Excel uses the one of the country
     try:
-        return _named(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter), key)
+        lines = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
+        return _named(lines, key, is_title)
     except csv.Error as error:
         raise ToolError(f"This CSV file cannot be read: {error}.") from None
 
 
-def _named(lines: Iterable[list[str]], key: str) -> list[tuple[int, dict[str, str]]]:
-    lines = iter(lines)
-    names = [name.strip() for name in next(lines, [])]
+def _named(
+    lines: Iterable[list[str]], key: str, is_title: Callable[[str], bool] | None = None
+) -> list[tuple[int, dict[str, str]]]:  # fmt: skip
+    lines, before = iter(lines), 0
+    if is_title:  # above them can be a heading, or what somebody has to know
+        first = list(islice(lines, _MOST_ABOVE))
+        count = [sum(map(is_title, line)) for line in first]
+        before = count.index(max(count)) if count else 0
+        lines = chain(first[before:], lines)
+    names = [" ".join(name.split()) for name in next(lines, [])]
     if key and key not in names:
         raise ToolError(f"The first row needs the names of the columns, one of them “{key}”.")
-    twice = {name for name in names if name and names.count(name) > 1}
+    twice = {n for n in names if n and names.count(n) > 1 and (not is_title or is_title(n))}
     if twice:
         raise ToolError(f"The column “{min(twice)}” is there twice.")
     found = []
-    for number, line in enumerate(lines, 2):
+    for number, line in enumerate(lines, before + 2):
         if number > _MOST_ROWS:
             raise ToolError(f"There are more than {_MOST_ROWS:,} rows.", 413)
         if any(text.strip() for text in line):

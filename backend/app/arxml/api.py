@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from app.access import CurrentUser, may_edit
-from app.arxml import faults, ids, lists, network, rows, sheet, standard
+from app.arxml import faults, forms, ids, lists, network, rows, sheet, standard, workbook
 from app.arxml.document import MODULE, Container, Document
 from app.arxml.draft import Draft, changing, check_size
 from app.arxml.edits import Edit
@@ -364,22 +364,28 @@ def take_network(
 
 # Lists with a row for each event, NVRAM block, DID or routine
 
-What = Literal["faults", "blocks", "dids", "routines"]
+Kind = Literal["faults", "blocks", "dids", "routines"]
+What = Kind | Literal["project"]
 
 
 @router.get("/lists/{what}")
 def get_list(project_id: str, what: What, scope: str = "") -> dict:
     """What there is, and which columns the list can have."""
-    edit = Edit(Draft(project_id), scope)
-    if what == faults.KIND:
-        return faults.Faults(edit).about()
-    return lists.Items(edit, lists.LISTS[what]).about()
+    return workbook.about(Edit(Draft(project_id), scope), what)
+
+
+@router.get("/lists/{what}/form")
+def get_form(project_id: str, what: What, scope: str = "") -> FileResponse:
+    """An Excel file to fill in, with plain words and what a project decides about."""
+    draft = Draft(project_id)
+    return _table(draft, f"{what}.xlsx", lambda path: workbook.write(draft, scope, path, what))
 
 
 @router.get("/lists/{what}/sheet")
 def get_list_sheet(
-    project_id: str, what: What, scope: str = "", all: bool = False
+    project_id: str, what: Kind, scope: str = "", all: bool = False
 ) -> FileResponse:  # fmt: skip
+    """The same with the names of AUTOSAR, and with all attributes."""
     draft = Draft(project_id)
 
     def write(path: Path) -> None:
@@ -388,7 +394,7 @@ def get_list_sheet(
         else:
             lists.write(draft, scope, path, what, all)
 
-    return _table(draft, f"{what}.xlsx", write)
+    return _table(draft, f"{what}_attributes.xlsx", write)
 
 
 @router.post("/lists/{what}", dependencies=[may_edit])
@@ -398,14 +404,11 @@ def take_list(
 ) -> dict:  # fmt: skip
     data = file.file.read()
     check_size(data)
-    about, sheets = sheet.read(file.filename or "", data, what, "")
+    about, sheets = sheet.read(file.filename or "", data, what, "", forms.titles)
     with changing(project_id) as draft:
         _same(draft, print)
         edit = Edit(draft, about.get("scope", scope))
-        if what == faults.KIND:
-            found = faults.take(edit, about, sheets)
-        else:
-            found = lists.take(edit, about, sheets, what)
+        found, errors = workbook.take(edit, about, sheets, what)
         name = f"From {(file.filename or 'a file')[-80:]}"
-        more = {"errors": found.errors, "rows": found.rows}
-        return _finish(draft, edit, name, user.name, bool(found.errors) or not apply, more)
+        more = {"errors": errors[:50], "rows": found}
+        return _finish(draft, edit, name, user.name, bool(errors) or not apply, more)

@@ -30,6 +30,7 @@ _ENTITY = re.compile(r"&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);")
 _NAMES = {"amp": "&", "lt": "<", "gt": ">", "quot": '"', "apos": "'"}
 _UUID = re.compile(rb"(\sUUID\s*=\s*)(\"[^\"]*\"|'[^']*')")
 _DEST = re.compile(rb"\sDEST\s*=\s*[\"']([^\"']*)")
+_INSIDE = re.compile(rb"<[^>]*>")
 _FORBIDDEN = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff\ud800-\udfff]")
 SHORT_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,127}")
 
@@ -80,6 +81,10 @@ class Container:
     path: str = ""  # as references name it
     kind: str = ""  # the names of the definitions from the module on
     definition: Span = (0, 0)
+    head: int = 0  # where its names end, and a description can follow
+    about: str = ""  # its description
+    about_at: Span | None = None  # the text of it in its first language
+    description: Span | None = None  # the whole element
     values: list[Value] = field(default_factory=list)
     blocks: dict[str, Block] = field(default_factory=dict)
     children: list[Container] = field(default_factory=list)
@@ -126,6 +131,10 @@ class _Open:
     path: str = ""
     container: Container | None = None
     value: dict | None = None
+
+    def names_end(self, at: int) -> None:
+        if self.container:
+            self.container.head = at
 
 
 class Document:
@@ -195,6 +204,16 @@ class Document:
             if container:
                 container.name, container.name_at = text, (done.inner, inner)
                 container.path = outer.path
+            outer.names_end(end)
+        elif tag in ("SHORT-NAME-FRAGMENTS", "LONG-NAME"):
+            outer.names_end(end)
+        elif tag == "L-2" and outer.tag == "DESC" and (owner := stack[-2].container):
+            if owner.about_at is None and not alone:
+                owner.about_at = done.inner, inner
+                text = _INSIDE.sub(b"", self.data[done.inner : inner])
+                owner.about = " ".join(_plain(text, self.encoding).split())
+        elif tag == "DESC" and container:
+            container.description = done.start, end
         elif tag == "DEFINITION-REF":
             text = self._text(done.inner, inner)
             last = text.rpartition("/")[2]
@@ -321,6 +340,7 @@ class Fresh:
     kind: str
     values: dict[str, list[str]]
     children: list[Fresh] = field(default_factory=list)
+    about: str = ""
 
     @property
     def name(self) -> str:
@@ -335,6 +355,7 @@ class Changes:
         self.parts: list[tuple[int, int, bytes]] = []
         self.values: dict[int, dict[str, list[str]]] = {}  # number of a container: column: texts
         self.inside: dict[int, list[bytes | Fresh]] = {}  # new containers
+        self.about: dict[int, str] = {}  # descriptions
         self.gone: list[Container] = []
 
     def replace(self, span: Span, text: bytes) -> None:
@@ -342,6 +363,9 @@ class Changes:
 
     def set(self, container: Container, column: str, texts: list[str]) -> None:
         self.values.setdefault(container.number, {})[column] = texts
+
+    def describe(self, container: Container, text: str) -> None:
+        self.about[container.number] = text
 
     def remove(self, container: Container) -> None:
         self.gone.append(container)
@@ -355,7 +379,27 @@ class Changes:
             container = self.document.containers[number]
             inner = self._elements(self.inside.get(number, ()), patterns)
             parts += self.of(container, self.values.get(number, {}), inner, patterns)
+        for number, text in self.about.items():
+            parts += self._described(self.document.containers[number], text)
         return splice(self.document.data, self._without(parts, self.gone))
+
+    def _described(self, container: Container, text: str) -> list[tuple[int, int, bytes]]:
+        """The parts for another description. Those in other languages stay."""
+        document, text = self.document, " ".join(text.split())
+        if text == container.about:
+            return []
+        if not text:
+            return [(*document.around(container.description), b"")]
+        if container.about_at:
+            return [(*container.about_at, document.encode(text))]
+        level, step = document.indent(container.start), document.step(container)
+        one, two = (self._line(level, step, depth) for depth in (1, 2))
+        element = b"".join(
+            [b"<DESC>", two, b'<L-2 L="EN">', document.encode(text), b"</L-2>", one, b"</DESC>"]
+        )
+        if container.description:
+            return [(*container.description, element)]
+        return [(container.head, container.head, one + element)]
 
     def _elements(self, new: Iterable[bytes | Fresh], patterns: Patterns) -> list[bytes]:
         return [self.element(e, patterns) if isinstance(e, Fresh) else e for e in new]
@@ -439,7 +483,11 @@ class Changes:
         definition = patterns.definitions[kind]
         inner = [self.element(child, patterns) for child in fresh.children]
         lines = [b"<" + CONTAINER.encode() + b">", b"\t<SHORT-NAME>" + self.document.encode(name)
-                 + b"</SHORT-NAME>", b"\t" + definition]  # fmt: skip
+                 + b"</SHORT-NAME>"]  # fmt: skip
+        if fresh.about:
+            text = self.document.encode(" ".join(fresh.about.split()))
+            lines += [b"\t<DESC>", b'\t\t<L-2 L="EN">' + text + b"</L-2>", b"\t</DESC>"]
+        lines.append(b"\t" + definition)
         new: dict[bytes, list[bytes]] = {}
         for column, texts in values.items():
             pattern = patterns.find(kind, column) if texts else None
@@ -460,12 +508,15 @@ class Changes:
         self, container: Container, name: str, moved: dict[str, str],
         values: dict[int, dict[str, list[str]]], patterns: Patterns,
         inner: dict[int, list[bytes | Fresh]] | None = None, without: Iterable[Container] = (),
-        names: dict[int, str] | None = None,
+        names: dict[int, str] | None = None, about: str | None = None,
     ) -> bytes:  # fmt: skip
         """The same container with another name. References to a path in `moved`, or to something
         inside of it, go to the new path. `values` are other values, by the number of the
-        container in it, `inner` are more containers for it, and `names` other names."""
+        container in it, `inner` are more containers for it, `names` other names, and `about`
+        another description."""
         document, parts = self.document, [(*container.name_at, document_name(name))]
+        if about is not None:
+            parts += self._described(container, about)
         for one in container.all():
             if other := (names or {}).get(one.number):
                 parts.append((*one.name_at, document_name(other)))
