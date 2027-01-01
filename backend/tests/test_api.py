@@ -7,7 +7,7 @@ import openpyxl
 import pytest
 from docx import Document
 
-from app import projects
+from app import github, projects
 from app.sample import sample_files, sample_zip
 
 
@@ -183,19 +183,36 @@ def test_other_pages_are_refused(client):
     assert client.post("/api/v1/projects", json={"name": "a"}, headers=own).status_code == 200
 
 
-@pytest.mark.parametrize("link", [
-    "https://github.com/owner/name/tree/feature/x/DemoEcu/bsw",
-    "https://bitbucket.org/owner/name/src/feature/x/DemoEcu/bsw",
-])  # fmt: skip
-def test_the_page_keeps_the_folder_of_a_link(client, monkeypatch, link):
-    kept = []
+def test_a_repository_is_read_in_two_steps(client, monkeypatch):
+    asked, kept = [], []
+    monkeypatch.setattr(github, "look", lambda *given: asked.append(given) or {"name": "x"})
     monkeypatch.setattr(
-        client.app.state.work, "start", lambda id, **_: kept.append(id) or projects.load(id)
-    )
-    body = {"address": link, "ref": "feature/x"}
-    answer = client.post("/api/v1/projects/github", json=body)
+        client.app.state.work, "start",
+        lambda id, **given: kept.append((id, given["tokens"])) or projects.load(id),
+    )  # fmt: skip
+    secrets = {"token": " a ", "tokens": [{"address": "github.com/b/c", "token": "b "}]}
+    tokens = github.Tokens("a", (("github.com/b/c", "b"),))
+    link = "https://bitbucket.org/owner/name/src/feature/x/DemoEcu/bsw"
+    answer = client.post("/api/v1/repository", json={"address": link, "ref": "v1", **secrets})
+    assert answer.json() == {"name": "x"} and asked == [(link, "v1", tokens)]
+
+    body = {"address": link, "ref": "v1", "commit": "c" * 40, "folders": ["a/gen/B"], **secrets}
+    answer = client.post("/api/v1/projects/github", json=body | {"missing": ["libs"]})
     assert answer.status_code == 200, answer.text
-    assert projects.load(kept[0])["source"]["address"] == link
+    assert kept == [(answer.json()["id"], tokens)] and answer.json()["name"] == "name"
+    assert projects.load(kept[0][0])["source"] == {
+        "kind": "github", "address": "https://bitbucket.org/owner/name", "ref": "v1",
+        "commit": "c" * 40, "folders": ["a/gen/B"], "missing": ["libs"],
+    }  # fmt: skip
+    answer = client.post("/api/v1/projects/github", json=body | {"name": " Brake "})
+    assert answer.json()["name"] == "Brake"
+    for wrong in ({"commit": "--help"}, {"folders": []}):
+        assert client.post("/api/v1/projects/github", json=body | wrong).status_code == 422
+
+
+def test_looking_into_a_repository_needs_a_login(server):
+    answer = server.post("/api/v1/repository", json={"address": "owner/name"})
+    assert answer.status_code == 401
 
 
 def test_the_neighbours_of_an_object_for_the_graph(client, example):

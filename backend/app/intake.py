@@ -5,7 +5,7 @@ import shutil
 import tarfile
 import zipfile
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import IO
 
@@ -35,10 +35,10 @@ def safe_path(name: str) -> str | None:
 class Store:
     """Writes files below one folder and counts them.
 
-    With `below`, only those that the configurations below this folder of the source need.
+    With `below`, only those that the configurations below these folders of the source need.
     """
 
-    def __init__(self, root: Path, files: int = 0, size: int = 0, below: str = ""):
+    def __init__(self, root: Path, files: int = 0, size: int = 0, below: Sequence[str] = ()):
         self.root, self.files, self.size, self.below = root, files, size, below
 
     def takes(self, name: str) -> bool:

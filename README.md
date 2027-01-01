@@ -98,16 +98,51 @@ them, for example one for each team. The name of the workspace on the first page
 
 - **A folder.** Choose it or drop it in the page. Only `.c`, `.h`, `.csv`, `.txt` and `.arxml` files are sent.
 - **An archive**: ZIP, TAR, TGZ, TAR.XZ or TAR.BZ2.
-- **A repository on GitHub or Bitbucket Cloud**: its address, and a branch, tag or commit if it is not the default branch.
-  A private one needs a token that can read its contents. For GitHub Enterprise, add the server to `GITHUB_HOSTS`.
-  The address can also be the link of a folder, as the browser shows it: `https://github.com/owner/name/tree/main/Demo/bsw`,
-  or `https://bitbucket.org/workspace/name/src/main/Demo/bsw`.
-  Only the files that are needed are loaded, so the rest of the repository can be as large as it wants. With a folder,
-  these are the files in it, `inc` and `cfg` next to `gen`, and all headers that belong to no other variant.
-  - For Bitbucket, the token is an API token with the scope `read:repository:bitbucket`, or an access token of the
-    repository that can read it. App passwords do not work.
-  - If `GITHUB_HOSTS` is in your `.env` from before, add `"bitbucket.org"` to it. Without it, Bitbucket is refused.
-  - Bitbucket Data Center, on a server of your company, cannot be read. Upload a folder or an archive instead.
+- **A repository on GitHub or Bitbucket**, see below.
+
+Every folder inside a folder `gen` is one variant:
+
+```
+<project>/<any name>/gen/VARIANT_A/...
+                         VARIANT_B/...
+                         VARIANT_B/<board>/...   replaces files of VARIANT_B that have the same name
+                     inc/ cfg/ ...               headers
+```
+
+### From GitHub or Bitbucket
+
+1. Enter the address of the repository, and a branch, tag or commit if it is not the default branch. The address can also
+   be the link of a folder, as the browser shows it: `https://github.com/owner/name/tree/main/Demo/bsw`, or
+   `https://bitbucket.org/workspace/name/src/main/Demo/bsw`. A private repository needs a token.
+2. Click **Show the configurations**. The list has all that are in the repository, by project. Those in the folder of the
+   link are ticked already, or else those that you loaded the last time.
+3. Tick what you need, and click **Load**. It is the commit that the list shows, also if somebody pushes meanwhile.
+
+Only the files that are needed are loaded, so the rest of the repository can be as large as it wants: the files of the
+ticked configurations, `inc` and `cfg` next to `gen`, and all headers that belong to no other variant.
+
+| For | Token |
+|---|---|
+| GitHub, GitHub Enterprise | A fine-grained one with **Contents: Read-only** |
+| Bitbucket Cloud | An API token with the scope `read:repository:bitbucket`, or an access token of the repository that can read it. App passwords do not work |
+| Bitbucket Data Center | An HTTP access token with **Repository read** |
+
+- **Other servers:** `GITHUB_HOSTS` has the servers that are allowed. Add the name of your GitHub Enterprise or Bitbucket
+  Data Center to it, with the port if its web pages have another one than 443: `"bitbucket.example.com:8443"`. It needs
+  HTTPS. Inside of your network, it mostly has to be in `NO_PROXY` too, and needs `COMPANY_CA_FILE`. `[]` switches all of
+  this off. If `GITHUB_HOSTS` is in your `.env` from before, add `"bitbucket.org"` for Bitbucket Cloud.
+- **Bitbucket Data Center:** the address to clone (`https://bitbucket.example.com/scm/project/name.git`, or
+  `ssh://git@...`, which is then read with HTTPS) and the links of the browser both work. A server that does not know partial
+  clones, such as one before 7.13, sends all files of the commit. They have to fit into the limit for an upload.
+- **Submodules** are read too, in the commit that the repository uses, up to 100 of them, also inside of others. If one
+  cannot be read, the page says why, and has a field for another token if that can help. You can also go on without it,
+  but values from its headers are then missing. A token is only sent to the server that it was entered for.
+- **The next version:** load the repository again with another tag or branch. The same configurations are ticked. Then tick
+  both projects on the first page to compare them.
+- The browser remembers the addresses and branches that you used, and offers them in the fields. **Forget it** deletes them.
+  A token is never kept.
+
+### When the files change
 
 **When the files on your PC change**, click **Refresh** at the top of the project. Nothing has to be deleted or
 uploaded again: only the files that are different are sent, and only the variants that use them are read again.
@@ -123,15 +158,6 @@ Links to the project stay the same.
   (`KEEP_VERSIONS`). Tick **Keep** for one that must stay longer, such as a release. A file that did not change needs
   no room on the disk again.
 - A review stays as long as the difference is the same one, see **Review** below.
-
-Every folder inside a folder `gen` is one variant:
-
-```
-<project>/<any name>/gen/VARIANT_A/...
-                         VARIANT_B/...
-                         VARIANT_B/<board>/...   replaces files of VARIANT_B that have the same name
-                     inc/ cfg/ ...               headers
-```
 
 Without `gen`, a folder with files such as `CanIf_PBcfg.c` is one variant. The first 12 variants are read
 at once. Others, and those that replace files, are read when they are opened.
@@ -290,7 +316,7 @@ the login. Reviews from before there was a login have the name that somebody typ
 The page only listens on this PC at first. For more people, use the login, and put it behind a proxy with HTTPS.
 
 Uploaded code stays in the Docker volume `doc-parse_data` until its project is deleted, also the code of earlier
-versions. A token for GitHub or Bitbucket is used once, kept only in the memory, and never written to the disk or the log.
+versions. A token for GitHub or Bitbucket is used for one import, kept only in the memory, and never written to the disk or the log.
 Tokens of Microsoft are not stored either. People, workspaces and sessions are in `doc-parse.db` in the same volume, so a
 backup needs both.
 
@@ -337,7 +363,7 @@ Tests: `pytest` and `ruff check .` in `backend`, `npm test` and `npm run build` 
 | `export/` | Excel, Word and JSON, and the report of a comparison |
 | `cli.py` | The command line |
 | `intake.py` | Uploads, with their limits |
-| `github.py`, `git.py` | Loads the files that are needed from GitHub or Bitbucket, with git |
+| `github.py`, `git.py` | Says what is in a repository on GitHub or Bitbucket, and loads the files that are needed, with git |
 | `projects.py`, `main.py` | Projects and the API |
 | `refresh.py`, `versions.py` | New files for a project, and its versions from before |
 | `sample.py` | The invented example, which the tests use too |

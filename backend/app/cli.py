@@ -56,7 +56,7 @@ class Code:
         else:
             raise ToolError(f"{self.given} is no folder and no archive.")
         self.paths = sorted(_useful_files(self.root))
-        self.variants = variants_in(self.paths, self.below)
+        self.variants = variants_in(self.paths, [self.below] if self.below else [])
 
     def variant(self, name: str | None) -> Variant:
         """The one with this name. Without a name, there must be only one."""
