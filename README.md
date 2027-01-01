@@ -109,6 +109,18 @@ Every folder inside a folder `gen` is one variant:
                      inc/ cfg/ ...               headers
 ```
 
+Without `gen`, a folder with files such as `CanIf_PBcfg.c` is one variant. The first 12 variants are read
+at once. Others, and those that replace files, are read when they are opened.
+
+A number such as `data2` gets the names of its bits from the comment behind it in the header
+(`uint32 data2;  // Category, ..., EventPriority, ...`), listed from the lowest bit. They are used if
+there are as many names as parts in the value, else the notes of the table say so. A single name,
+as in `uint8 data1;  // EnableConditions`, becomes part of the column name.
+
+Load the headers of the static code too if you have them: they have the names of the fields and the
+values of many constants. Without them, the names come from the comments, and what is missing is listed
+under **Notes**.
+
 ### From GitHub or Bitbucket
 
 1. Enter the address of the repository, and a branch, tag or commit if it is not the default branch. The address can also
@@ -158,18 +170,6 @@ Links to the project stay the same.
   (`KEEP_VERSIONS`). Tick **Keep** for one that must stay longer, such as a release. A file that did not change needs
   no room on the disk again.
 - A review stays as long as the difference is the same one, see **Review** below.
-
-Without `gen`, a folder with files such as `CanIf_PBcfg.c` is one variant. The first 12 variants are read
-at once. Others, and those that replace files, are read when they are opened.
-
-A number such as `data2` gets the names of its bits from the comment behind it in the header
-(`uint32 data2;  // Category, ..., EventPriority, ...`), listed from the lowest bit. They are used if
-there are as many names as parts in the value, else the notes of the table say so. A single name,
-as in `uint8 data1;  // EnableConditions`, becomes part of the column name.
-
-Load the headers of the static code too if you have them: they have the names of the fields and the
-values of many constants. Without them, the names come from the comments, and what is missing is listed
-under **Notes**.
 
 ## What comes out
 
