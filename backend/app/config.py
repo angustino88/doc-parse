@@ -44,7 +44,8 @@ class Settings(BaseSettings):
 
     # Servers with source code. All others are refused, so that nobody can use this server to reach
     # addresses in the own network. For GitHub Enterprise: '["github.com", "github.example.com"]'
-    # Bitbucket Cloud is "bitbucket.org". Bitbucket Data Center cannot be read.
+    # Bitbucket Cloud is "bitbucket.org". For Bitbucket Data Center, the name of the server, such as
+    # "bitbucket.example.com", with ":8443" if its address has a port. Empty: none.
     github_hosts: list[str] = ["github.com", "bitbucket.org"]
     # Root certificate of a company proxy that inspects HTTPS. An empty file counts as none.
     ca_file: Path | None = None

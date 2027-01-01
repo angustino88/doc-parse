@@ -10,7 +10,7 @@ import { Dialog, ErrorText, plural } from './ui'
 /** Each refresh keeps the version before. Here they are, with a way to what changed since then. */
 export function Versions({ project, variant }: { project: Project; variant?: string }) {
   const [open, setOpen] = useState(false)
-  if ((project.number ?? 1) < 2) return null
+  if (project.number < 2) return null
   return (
     <>
       <button className="quiet" onClick={() => setOpen(true)}>Version {project.number}</button>
@@ -27,7 +27,7 @@ function List({ project, variant, onClose }: { project: Project; variant?: strin
     onSettled: () => client.invalidateQueries({ queryKey: ['projects'] }),
   })
   const versions = (all.data ?? []).filter((p) => p.of === project.id)
-  const about = (p: Project) => <><td className="muted">{new Date(p.refreshed ?? p.created).toLocaleString()}</td><td>{p.changed ? `${plural(p.changed, 'file')} changed` : (p.number ?? 1) === 1 ? 'First upload' : ''}</td></>
+  const about = (p: Project) => <><td className="muted">{new Date(p.refreshed ?? p.created).toLocaleString()}</td><td>{p.changed ? `${plural(p.changed, 'file')} changed` : p.number === 1 ? 'First upload' : ''}</td></>
   return (
     <Dialog wide title={`Versions of “${project.name}”`} onClose={onClose}>
       <ErrorText error={all.error ?? keep.error} />

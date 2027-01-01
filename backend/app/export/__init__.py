@@ -38,8 +38,8 @@ class Selection:
         source, summary = self.project["source"], self.result.index["summary"]
         facts = [("Project", self.project["name"]), ("Variant", self.variant)]
         if source["kind"] == "github":
-            facts += [("Repository", source["address"]), ("Branch or tag", source.get("ref", ""))]
-            facts += [("Commit", source.get("commit", ""))]
+            facts += [("Repository", source["address"]), ("Branch or tag", source["ref"])]
+            facts += [("Commit", source["commit"])]
         checks = summary["checks"]
         facts += [
             ("Folder", self.result.index["variant"]["folder"]),

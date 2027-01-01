@@ -133,8 +133,6 @@ def login(db: sqlite3.Connection, id_token: str, nonce_secret: str) -> tuple[Use
         ).fetchone()
         user = _user(db.execute("select * from users where id = ?", (id,)).fetchone())
         workspaces.add_first(db, user)
-        if user.admin:
-            workspaces.adopt(db, user)
         db.execute(
             "insert into sessions values (?, ?, ?)",
             (_hash(token), id, now + get_settings().session_hours * 3600),

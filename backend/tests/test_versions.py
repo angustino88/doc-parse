@@ -5,8 +5,6 @@ import os
 from test_compare import DEM, changed
 
 from app import versions
-from app.config import get_settings
-from app.projects import Work
 from app.sample import sample_files
 
 BASE = "/api/v1/projects"
@@ -131,15 +129,3 @@ def test_versions_are_deleted_with_their_project(client, upload, refresh, settin
     client.delete(f"{BASE}/{project}")
     assert client.get(f"{BASE}/{project}-1").status_code == 404
     assert not list((settings.data_dir / "projects").iterdir())
-
-
-def test_a_version_from_an_older_program_is_read_again(client, upload, refresh, monkeypatch):
-    files = sample_files()
-    project = upload(files)
-    refresh(project, with_id(files, 504))
-    monkeypatch.setattr("app.projects.FORMAT", -1)
-    work = Work()
-    work.resume()
-    work.stop()
-    assert {v["status"] for v in all_of(client, project)[0]["variants"]} == {"waiting"}
-    assert get_settings().keep_versions == 10

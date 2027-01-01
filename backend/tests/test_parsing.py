@@ -27,11 +27,14 @@ def test_only_useful_files():
 
 
 @pytest.mark.parametrize("below, left_out", [
-    ("", set()),
-    ("ecu/bsw", {"x/a.arxml", "ecu/src/a.c", "two/gen/A/Dem_Cfg.h"}),
-    ("ecu/bsw/gen/", {"x/a.arxml", "ecu/src/a.c", "two/gen/A/Dem_Cfg.h"}),
+    ([], set()), ([""], set()),
+    (["ecu/bsw"], {"x/a.arxml", "ecu/src/a.c", "two/gen/A/Dem_Cfg.h"}),
+    (["ecu/bsw/gen/"], {"x/a.arxml", "ecu/src/a.c", "two/gen/A/Dem_Cfg.h"}),
     # The variant of another board needs all of the variant around it
-    ("ecu/bsw/gen/A/b1", {"x/a.arxml", "ecu/src/a.c", "two/gen/A/Dem_Cfg.h", "ecu/bsw/gen/B/a.c"}),
+    (["ecu/bsw/gen/A/b1"],
+     {"x/a.arxml", "ecu/src/a.c", "two/gen/A/Dem_Cfg.h", "ecu/bsw/gen/B/a.c"}),
+    (["ecu/bsw/gen/B", "two/gen/A"],
+     {"x/a.arxml", "ecu/src/a.c", "ecu/bsw/gen/A/a.c", "ecu/bsw/gen/A/b1/a.c"}),
 ])  # fmt: skip
 def test_what_a_folder_needs(below, left_out):
     paths = {

@@ -19,7 +19,7 @@ import re
 import secrets
 import shutil
 import threading
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from concurrent.futures import Future, ProcessPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,8 +30,9 @@ import orjson
 from app import github
 from app.config import get_settings, use_settings
 from app.errors import ToolError
+from app.github import Tokens
 from app.intake import Store, clear, is_archive, safe_path, unpack
-from app.output import FORMAT, read_json, save
+from app.output import read_json, save
 from app.parsing.configuration import Reader
 from app.parsing.scan import Variant, find_variants
 from app.sample import sample_files
@@ -39,6 +40,7 @@ from app.sample import sample_files
 log = logging.getLogger(__name__)
 _ID = re.compile(r"([0-9a-f]{16})(?:-([1-9][0-9]{0,8}))?")  # with the number of a version
 MOST_AT_ONCE = 12  # variants that are read without being asked for
+_NONE = Tokens()
 
 
 def root() -> Path:
@@ -97,7 +99,7 @@ def _read(paths: Iterable[Path]) -> list[dict]:
 
 def create(name: str, source: dict, status: str = "uploading") -> dict:
     project = {
-        "id": secrets.token_hex(8),
+        "id": secrets.token_hex(8), "number": 1,
         "name": " ".join(name.split())[:120] or "Project",
         "created": datetime.now(UTC).isoformat(timespec="seconds"),
         "source": source, "status": status, "step": "", "progress": 0.0, "error": "",
@@ -160,38 +162,31 @@ class Work:
     def __init__(self):
         self.pool = _pool()
 
-    def start(self, project_id: str, variants: list[str] | None = None, token: str = "") -> dict:
-        """The token is only in the memory, and never written to the disk."""
+    def start(
+        self, project_id: str, variants: list[str] | None = None, tokens: Tokens = _NONE
+    ) -> dict:
         path = folder(project_id)
         project = load(project_id)
         if project["status"] == "working":
             raise ToolError("This project is being read just now.", 409)
         project |= {"status": "working", "step": "Waiting", "progress": 0.0, "error": ""}
         write(path, project)
-        self.submit(project_id, variants, token)
+        self.submit(project_id, variants, tokens)
         return project
 
-    def submit(self, project_id: str, variants: list[str] | None, token: str = "") -> None:
+    def submit(self, project_id: str, variants: list[str] | None, tokens: Tokens = _NONE) -> None:
         try:
-            future = self.pool.submit(run, project_id, variants, token)
+            future = self.pool.submit(run, project_id, variants, tokens)
         except RuntimeError:  # a process was killed, for example without memory
             self.pool = _pool()
-            future = self.pool.submit(run, project_id, variants, token)
+            future = self.pool.submit(run, project_id, variants, tokens)
         future.add_done_callback(lambda done: _finished(project_id, done))
 
     def resume(self) -> None:
-        """What was not complete when the server stopped, or was written by an older version."""
+        """What was not complete when the server stopped."""
         for leftover in root().glob(".deleted-*"):
             clear(leftover)
         for project in everything(versions=True):
-            old = [
-                v for v in project["variants"]
-                if v["status"] == "ready" and v.get("format") != FORMAT
-            ]  # fmt: skip
-            if old:
-                for variant in old:
-                    variant["status"] = "waiting"
-                write(folder(project["id"]), project)
             if project["status"] == "working":
                 self.submit(project["id"], None)
 
@@ -222,7 +217,7 @@ class _Gone(Exception):
     """Somebody deleted the project."""
 
 
-def run(project_id: str, wanted: list[str] | None, token: str) -> None:
+def run(project_id: str, wanted: list[str] | None, tokens: Tokens = _NONE) -> None:
     try:
         path = folder(project_id)
     except ToolError:
@@ -236,7 +231,7 @@ def run(project_id: str, wanted: list[str] | None, token: str) -> None:
         write(path, project)
 
     try:
-        _work(path, project, wanted, token, say)
+        _work(path, project, wanted, tokens, say)
     except ToolError as error:
         project |= {"status": "failed", "error": error.message, "step": ""}
         write(path, project)
@@ -247,14 +242,14 @@ def run(project_id: str, wanted: list[str] | None, token: str) -> None:
             raise
 
 
-def _work(path: Path, project: dict, wanted: list[str] | None, token: str, say) -> None:
+def _work(path: Path, project: dict, wanted: list[str] | None, tokens: Tokens, say) -> None:
     source = path / "source"
     if not project["variants"]:
-        _collect(path, project, token, say)
+        _collect(path, project, tokens, say)
         say(0.15, "Looking for configurations")
         paths = files_in(source)
         project["files"] = len(paths)
-        found = variants_in(paths, project["source"].get("folder", ""))
+        found = variants_in(paths, project["source"].get("folders", ()))
         project["variants"] = [v.as_dict() | {"status": "waiting", "error": ""} for v in found]
         # The variants for single boards are mostly the same again, so they are read when asked for
         wanted = [v.id for v in found if not v.overlay][:MOST_AT_ONCE]
@@ -289,15 +284,15 @@ def _work(path: Path, project: dict, wanted: list[str] | None, token: str, say) 
             continue
         clear(final)
         temporary.rename(final)
-        entry |= {"status": "ready", "format": FORMAT}
+        entry["status"] = "ready"
     project |= {"status": "ready", "progress": 1.0, "step": ""}
     write(path, project)
 
 
-def variants_in(paths: list[str], below: str = "") -> list[Variant]:
+def variants_in(paths: list[str], below: Sequence[str] = ()) -> list[Variant]:
     if found := find_variants(paths, below):
         return found
-    place = f" below “{below}”" if below else ""
+    place = f" below “{'”, “'.join(below)}”" if any(below) else ""
     raise ToolError(
         f"There is no generated configuration{place}. It needs a folder “gen” with one "
         "folder for each variant, or files such as CanIf_Cfg.h and CanIf_PBcfg.c."
@@ -308,7 +303,7 @@ def variant_of(entry: dict) -> Variant:
     return Variant(**{k: entry[k] for k in Variant.__dataclass_fields__})
 
 
-def _collect(path: Path, project: dict, token: str, say) -> None:
+def _collect(path: Path, project: dict, tokens: Tokens, say) -> None:
     """All files into the folder "source"."""
     store = Store(path / "source", project["files"], project["size"])
     kind = project["source"]["kind"]
@@ -333,11 +328,9 @@ def _collect(path: Path, project: dict, token: str, say) -> None:
             elif not (path / "project.json").exists():
                 raise _Gone  # so that git does not go on
 
-        store, ref, commit, below = github.load(
-            repository, project["source"].get("ref", ""), project["source"].get("folder", ""),
-            token, path / "incoming" / "git", path / "source", loaded,
-        )  # fmt: skip
-        project["source"] |= {"ref": ref, "commit": commit, "folder": below}
+        store = github.load(
+            project["source"], tokens, path / "incoming" / "git", path / "source", loaded
+        )
     else:
         for archive in sorted((path / "incoming").iterdir()):
             name = archive.name[5:]

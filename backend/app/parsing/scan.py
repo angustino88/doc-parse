@@ -2,8 +2,9 @@
 
 import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 from pathlib import PurePosixPath
 
 EXTENSIONS = {".c", ".h", ".csv", ".txt", ".arxml"}
@@ -20,23 +21,28 @@ def is_useful(path: str) -> bool:
     )
 
 
-def is_needed(path: str, below: str) -> bool:
-    """Whether a file is of use when only the configurations below one folder are read.
+def is_needed(path: str, below: Sequence[str]) -> bool:
+    """Whether a file is of use when only the configurations below some folders are read.
 
-    Next to the folder itself, these are the headers that the generated files include: "inc" and
-    "cfg" next to "gen", and those of the static code. Other variants are not, and no other files.
+    Next to the folders themselves, these are the headers that the generated files include: "inc"
+    and "cfg" next to "gen", and those of the static code. Other variants are not, and no other
+    files.
     """
     folder, _, name = path.rpartition("/")
-    variant, project = _gen(below.strip("/"))
-    if _within(folder, variant or below.strip("/")):
+    if not below or (name.lower().endswith(".h") and _gen(folder)[0] is None):
         return True
-    if project is not None:
-        around = f"{project}/" if project else ""
-        if path.startswith((f"{around}inc/", f"{around}cfg/")):
-            return True
-    return name.lower().endswith(".h") and _gen(folder)[0] is None
+    return any(_belongs(path, folder, chosen.strip("/")) for chosen in below)
 
 
+def _belongs(path: str, folder: str, chosen: str) -> bool:
+    variant, project = _gen(chosen)
+    if _within(folder, variant or chosen):
+        return True
+    around = f"{project}/" if project else ""
+    return project is not None and path.startswith((f"{around}inc/", f"{around}cfg/"))
+
+
+@lru_cache(10_000)
 def _gen(folder: str) -> tuple[str | None, str | None]:
     """The variant that a folder is in, and the folder around "gen". None: there is none."""
     parts = folder.split("/")
@@ -60,18 +66,20 @@ class Variant:
         return asdict(self)
 
 
-def find_variants(paths: Iterable[str], below: str = "") -> list[Variant]:
+def find_variants(paths: Iterable[str], below: Sequence[str] = ()) -> list[Variant]:
     """Each folder in "gen" is one. Without "gen", it is each outermost folder with generated files.
 
     A folder inside a variant that has files with the same names, such as one for another board, is
     a variant of its own: the files of the outer one, with some of them replaced.
+
+    With `below`, only those in these folders.
     """
-    below = below.strip("/")
+    below = [folder.strip("/") for folder in below] or [""]
     in_folder: dict[str, set[str]] = defaultdict(set)
     for path in paths:
         pure = PurePosixPath(path)
         folder = "" if str(pure.parent) == "." else str(pure.parent)
-        if pure.suffix.lower() in (".c", ".h") and _within(folder, below):
+        if pure.suffix.lower() in (".c", ".h") and any(_within(folder, chosen) for chosen in below):
             in_folder[folder].add(pure.name.lower())
 
     roots: dict[str, str] = {}  # folder: project
@@ -79,8 +87,13 @@ def find_variants(paths: Iterable[str], below: str = "") -> list[Variant]:
         variant, project = _gen(folder)
         if variant is not None:
             roots[variant] = project
-    if not roots:
-        generated = {f for f, names in in_folder.items() if any(map(_GENERATED.search, names))}
+    for chosen in below:
+        if any(_within(folder, chosen) or _within(chosen, folder) for folder in roots):
+            continue
+        generated = {
+            f for f, names in in_folder.items()
+            if _within(f, chosen) and any(map(_GENERATED.search, names))
+        }  # fmt: skip
         for folder in generated:
             # "gen" itself was uploaded without folders in it, or only one variant
             if not any(folder != other and _within(folder, other) for other in generated):

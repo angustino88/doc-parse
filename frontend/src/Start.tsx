@@ -1,16 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type DragEvent, type FormEvent, useEffect, useRef, useState } from 'react'
-import { call, type Project, search, send, type Workspace } from './api'
+import { type DragEvent, useEffect, useRef, useState } from 'react'
+import { call, type Info, type Project, search, send, type Workspace } from './api'
 import { canKeep, filesOf, forget, pickFolder, remember as rememberFolder } from './local'
 import { ARCHIVES, batches, choose, fromDrop, fromInput, nameOf, type Picked } from './files'
 import { useAlone } from './Login'
 import { Loading } from './Muncher'
+import { Repository } from './Repository'
+import { plainAddress } from './repositories'
 import { go, href } from './route'
 import { AccessRequests, NoAccess, ProjectDialog, SpaceDialog, SpaceMenu, useSpaces } from './Sharing'
 import { currentOf, EVERYONE, inSpace, remember, remembered } from './spaces'
 import { Dialog, ErrorText, number, plural } from './ui'
-
-interface Info { github_hosts: string[]; max_upload_bytes: number }
 
 /** `at` is the workspace of the address. Without it, this is the one that was open last. */
 export function Start({ at }: { at?: string }) {
@@ -140,43 +140,6 @@ function Choose({ label, folder, onChosen }: { label: string; folder?: boolean; 
   )
 }
 
-function Repository({ space }: { space: string }) {
-  const info = useQuery({ queryKey: ['info'], queryFn: () => call<Info>('/info'), staleTime: Infinity })
-  const [address, setAddress] = useState('')
-  const [ref, setRef] = useState('')
-  const [folder, setFolder] = useState('')
-  const [token, setToken] = useState('')
-  const load = useMutation({
-    mutationFn: () => call<Project>(`/projects/github${search({ workspace: space })}`, 'POST', { address, ref, folder, token }),
-    onSuccess: (project) => go(href(project.id)),
-  })
-  const submit = (event: FormEvent) => { event.preventDefault(); load.mutate() }
-  const hosts = info.data?.github_hosts ?? ['github.com']
-  const bitbucket = hosts.includes('bitbucket.org')
-  const services = [hosts.some((h) => h !== 'bitbucket.org') && 'GitHub', bitbucket && 'Bitbucket'].filter(Boolean).join(' or ')
-  return (
-    <section className="way">
-      <h2>From {services}</h2>
-      {load.isPending || load.isSuccess ? <Loading now text={`Loading from ${/^(https?:\/\/)?([^/@]*@)?bitbucket\.org\b/i.test(address.trim()) ? 'Bitbucket' : 'GitHub'}`} /> : <form onSubmit={submit}>
-        <label>Address of the repository
-          <input required value={address} onChange={(e) => setAddress(e.target.value)} placeholder={`https://${hosts[0]}/owner/name`} />
-        </label>
-        <p className="muted small">It can also be the link of a folder on {services}. Then only this folder and the headers around it are loaded.</p>
-        <div className="pair">
-          <label>Branch, tag or commit<input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Default branch" /></label>
-          <label>Folder with the configurations<input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="All folders" /></label>
-        </div>
-        <label>Token, for a private repository
-          <input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
-        </label>
-        <p className="muted small">The token needs to read the contents of the repository and nothing else. It is used once and not stored.{bitbucket && ' For Bitbucket, this is an API token with the scope read:repository:bitbucket, or an access token of the repository.'}</p>
-        <div><button className="primary">Load</button></div>
-      </form>}
-      <ErrorText error={load.error} />
-    </section>
-  )
-}
-
 const WORDS = { uploading: 'Upload not complete', working: 'Being read', ready: 'Ready', failed: 'Failed' }
 
 function Projects({ all, current }: { all: Workspace[]; current: Workspace | typeof EVERYONE }) {
@@ -251,6 +214,6 @@ function compareHref(a: Project, b: Project): string {
 
 export function from({ source }: Project): string {
   if (source.kind !== 'github') return source.kind === 'example' ? 'Example' : 'Upload'
-  const commit = source.commit ? ` @ ${source.commit.slice(0, 8)}` : ''
-  return `${source.address?.replace(/^https:\/\//, '')}${commit}`
+  const ref = source.ref !== source.commit ? ` ${source.ref}` : ''
+  return `${plainAddress(source.address!)}${ref} @ ${source.commit!.slice(0, 8)}`
 }

@@ -33,7 +33,6 @@ type Role = Literal["view", "edit", "owner"]
 _RIGHTS = ("view", "edit", "owner")  # each one can do what those before it can do
 
 FIRST_NAME = "My workspace"
-ADOPTED_NAME = "From before the login"
 NO_TENANT = ""  # of the local user, whom nobody can share with
 MOST = 100  # per person
 MOST_MEMBERS = 200
@@ -63,11 +62,9 @@ class Access:
             )
         }
 
-    def role(self, workspace_id: str | None) -> Role | None:
-        """The workspace must be there, or null."""
-        if self.user.admin and workspace_id:
-            return "owner"
-        return self.roles.get(workspace_id or "")
+    def role(self, workspace_id: str) -> Role | None:
+        """The workspace must be there."""
+        return "owner" if self.user.admin else self.roles.get(workspace_id)
 
     def of_project(self, row: sqlite3.Row) -> Role | None:
         return self.role(row["workspace_id"]) or ("view" if row["shared"] else None)
@@ -158,33 +155,11 @@ def describe(db: Db, user: User, found: list[dict]) -> list[dict]:
     return result
 
 
-def match_folders(db: Db, local: User | None = None) -> None:
-    """Before the server answers: projects from before there was a login belong to nobody yet.
-    Without a login, the local user gets them."""
-    there = {path.parent.name for path in projects.root().glob("*/project.json")}
-    there = {id for id in there if not id.startswith(".")}
-    with transaction(db):
-        known = {row["id"] for row in db.execute("select id from projects")}
-        db.executemany("delete from projects where id = ?", [(id,) for id in known - there])
-        db.executemany("insert into projects (id) values (?)", [(id,) for id in there - known])
-        if local:
-            db.execute(
-                "update projects set workspace_id = ? where workspace_id is null", (local.id,)
-            )
-        (count,) = db.execute("select count(*) from projects where workspace_id is null").fetchone()
-    if count:
-        log.warning(
-            "%s projects are from before the login, and nobody can open them. The first person in "
-            "ADMINS who signs in gets them.", count,
-        )  # fmt: skip
-
-
-def adopt(db: Db, user: User) -> None:
-    """The administrator gets the projects that belong to nobody, and can share or move them."""
-    if not db.execute("select 1 from projects where workspace_id is null").fetchone():
-        return
-    place = _add(db, user.id, _free_name(db, user.id, ADOPTED_NAME))
-    db.execute("update projects set workspace_id = ? where workspace_id is null", (place,))
+def forget_deleted(db: Db) -> None:
+    """Before the server answers: it can have stopped in the middle of deleting a project."""
+    for row in db.execute("select id from projects").fetchall():
+        if not (projects.root() / row["id"] / "project.json").is_file():
+            db.execute("delete from projects where id = ?", (row["id"],))
 
 
 # Workspaces
@@ -469,7 +444,7 @@ def ask(db: Db, user: User, workspace_id: str, project_id: str) -> None:
         row = db.execute(
             "select workspace_id from projects where id = ?", (_base(project_id),)
         ).fetchone()
-        if row is None or row["workspace_id"] is None:
+        if row is None:
             return
         workspace_id = row["workspace_id"]
         try:

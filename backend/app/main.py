@@ -33,7 +33,7 @@ from app.access import CurrentUser, Db, may_edit
 from app.config import get_settings
 from app.errors import ToolError
 from app.export import Selection, changes, excel, json_file, word
-from app.output import FORMAT, Result
+from app.output import Result
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -59,7 +59,7 @@ async def lifespan(app: FastAPI):
     with closing(store.connect()) as db:
         if local:
             auth.add_local(db)
-        workspaces.match_folders(db, local)
+        workspaces.forget_deleted(db)
     app.state.work = projects.Work()
     app.state.work.resume()
     yield
@@ -93,11 +93,32 @@ class NewProject(BaseModel):
     label: str = Field(default="", max_length=300)  # what was chosen: a folder or a file
 
 
-class NewFromGitHub(BaseModel):
+class ModuleToken(BaseModel):
+    """For a submodule that the other token cannot read."""
+
     address: str = Field(max_length=2000)
-    ref: str = Field(default="", max_length=250)
-    folder: str = Field(default="", max_length=1000)
-    token: SecretStr = SecretStr("")
+    token: SecretStr = Field(max_length=4000)
+
+
+class Repository(BaseModel):
+    address: str = Field(max_length=2000)
+    ref: str = Field(default="", max_length=300)
+    token: SecretStr = Field(default=SecretStr(""), max_length=4000)
+    tokens: list[ModuleToken] = Field(default=[], max_length=100)
+
+    def secrets(self) -> github.Tokens:
+        others = ((t.address, t.token.get_secret_value().strip()) for t in self.tokens)
+        return github.Tokens(self.token.get_secret_value().strip(), tuple(others))
+
+
+class NewFromRepository(Repository):
+    """What somebody has chosen from the answer to `look_into_repository`."""
+
+    name: str = Field(default="", max_length=200)
+    commit: str = Field(pattern=r"^([0-9a-f]{40}|[0-9a-f]{64})$")
+    folders: list[Annotated[str, Field(max_length=1000)]] = Field(min_length=1, max_length=1000)
+    # Submodules that cannot be read, and the person goes on without them
+    missing: list[Annotated[str, Field(max_length=1000)]] = Field(default=[], max_length=10_000)
 
 
 class Refreshed(BaseModel):
@@ -156,16 +177,24 @@ def new_project(body: NewProject, db: Db, user: CurrentUser, workspace: str = ""
     return _seen(db, user, workspaces.add_project(db, user, workspace, body.name, source))
 
 
+@router.post("/repository")
+def look_into_repository(body: Repository) -> dict:
+    """Which configurations are in it, to choose from."""
+    return github.look(body.address, body.ref, body.secrets())
+
+
 @router.post("/projects/github")
 def from_github(
-    body: NewFromGitHub, request: Request, db: Db, user: CurrentUser, workspace: str = ""
+    body: NewFromRepository, request: Request, db: Db, user: CurrentUser, workspace: str = ""
 ) -> dict:
-    found, ref, folder = github.chosen(body.address, body.ref, body.folder)
+    found = github.repository(body.address)
     # "github" is every repository, also in Bitbucket: the address says where it is
-    source = {"kind": "github", "address": found.address, "ref": ref, "folder": folder}
-    project = workspaces.add_project(db, user, workspace, found.name, source)
-    token = body.token.get_secret_value().strip()
-    return _seen(db, user, request.app.state.work.start(project["id"], token=token))
+    source = {
+        "kind": "github", "address": found.address, "ref": body.ref, "commit": body.commit,
+        "folders": body.folders, "missing": body.missing,
+    }  # fmt: skip
+    project = workspaces.add_project(db, user, workspace, body.name.strip() or found.name, source)
+    return _seen(db, user, request.app.state.work.start(project["id"], tokens=body.secrets()))
 
 
 @router.post("/projects/example")
@@ -264,10 +293,6 @@ def result_of(project_id: str, variant: str) -> Result:
     # While a variant is read again, its last result does not fit to the source any more
     if path is None or entry["status"] != "ready" or not (path / "index.json").is_file():
         raise ToolError("This variant was not read yet.", 404)
-    if entry.get("format") != FORMAT:  # it can have values that this version does not use
-        raise ToolError(
-            "This was read by an older version. Open the project to read it again.", 404
-        )
     return Result(path)
 
 

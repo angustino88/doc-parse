@@ -7,7 +7,7 @@ import openpyxl
 import pytest
 from docx import Document
 
-from app import projects
+from app import github, projects
 from app.sample import sample_files, sample_zip
 
 
@@ -32,21 +32,6 @@ def example(client, wait):
     project = wait(client.post("/api/v1/projects/example").json()["id"])
     assert project["status"] == "ready", project
     return project
-
-
-def test_results_of_an_older_version_are_read_again(client, wait, settings, example):
-    file = next(settings.data_dir.rglob("project.json"))
-    project = json.loads(file.read_text())
-    for variant in project["variants"]:
-        variant |= {"format": 1}
-    file.write_text(json.dumps(project))
-    base = f"/api/v1/projects/{example['id']}"
-    answer = client.get(f"{base}/variants/beta")
-    assert answer.status_code == 404 and "older version" in answer.json()["detail"]
-    assert client.get(f"{base}/compare", params={"a": "beta", "b": "alpha"}).status_code == 404
-    client.post(f"{base}/read", json={"variants": ["beta"]})
-    wait(example["id"])
-    assert client.get(f"{base}/variants/beta").status_code == 200
 
 
 def test_example_from_start_to_end(client, wait, example):
@@ -183,19 +168,36 @@ def test_other_pages_are_refused(client):
     assert client.post("/api/v1/projects", json={"name": "a"}, headers=own).status_code == 200
 
 
-@pytest.mark.parametrize("link", [
-    "https://github.com/owner/name/tree/feature/x/DemoEcu/bsw",
-    "https://bitbucket.org/owner/name/src/feature/x/DemoEcu/bsw",
-])  # fmt: skip
-def test_the_page_keeps_the_folder_of_a_link(client, monkeypatch, link):
-    kept = []
+def test_a_repository_is_read_in_two_steps(client, monkeypatch):
+    asked, kept = [], []
+    monkeypatch.setattr(github, "look", lambda *given: asked.append(given) or {"name": "x"})
     monkeypatch.setattr(
-        client.app.state.work, "start", lambda id, **_: kept.append(id) or projects.load(id)
-    )
-    body = {"address": link, "ref": "feature/x"}
-    answer = client.post("/api/v1/projects/github", json=body)
+        client.app.state.work, "start",
+        lambda id, **given: kept.append((id, given["tokens"])) or projects.load(id),
+    )  # fmt: skip
+    secrets = {"token": " a ", "tokens": [{"address": "github.com/b/c", "token": "b "}]}
+    tokens = github.Tokens("a", (("github.com/b/c", "b"),))
+    link = "https://bitbucket.org/owner/name/src/feature/x/DemoEcu/bsw"
+    answer = client.post("/api/v1/repository", json={"address": link, "ref": "v1", **secrets})
+    assert answer.json() == {"name": "x"} and asked == [(link, "v1", tokens)]
+
+    body = {"address": link, "ref": "v1", "commit": "c" * 40, "folders": ["a/gen/B"], **secrets}
+    answer = client.post("/api/v1/projects/github", json=body | {"missing": ["libs"]})
     assert answer.status_code == 200, answer.text
-    assert projects.load(kept[0])["source"]["address"] == link
+    assert kept == [(answer.json()["id"], tokens)] and answer.json()["name"] == "name"
+    assert projects.load(kept[0][0])["source"] == {
+        "kind": "github", "address": "https://bitbucket.org/owner/name", "ref": "v1",
+        "commit": "c" * 40, "folders": ["a/gen/B"], "missing": ["libs"],
+    }  # fmt: skip
+    answer = client.post("/api/v1/projects/github", json=body | {"name": " Brake "})
+    assert answer.json()["name"] == "Brake"
+    for wrong in ({"commit": "--help"}, {"folders": []}):
+        assert client.post("/api/v1/projects/github", json=body | wrong).status_code == 422
+
+
+def test_looking_into_a_repository_needs_a_login(server):
+    answer = server.post("/api/v1/repository", json={"address": "owner/name"})
+    assert answer.status_code == 401
 
 
 def test_the_neighbours_of_an_object_for_the_graph(client, example):

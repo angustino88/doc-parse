@@ -9,13 +9,14 @@ export interface Variant {
 export interface Project {
   id: string; name: string; created: string; refreshed?: string
   /** Which version it is, and how many files are different from the one before. `of`: this is an earlier version of that project */
-  number?: number; changed?: number; of?: string; kept?: boolean
-  source: { kind: 'upload' | 'github' | 'example'; label?: string; address?: string; ref?: string; commit?: string; folder?: string }
+  number: number; changed?: number; of?: string; kept?: boolean
+  source: { kind: 'upload' | 'github' | 'example'; label?: string; address?: string; ref?: string; commit?: string; folders?: string[] }
   status: 'uploading' | 'working' | 'ready' | 'failed'; step: string; progress: number; error: string
   files: number; variants: Variant[]
   /** Null: only the project itself is shared, with everyone. `role` is what this person can do */
   workspace: string | null; role: Role; shared: boolean; added_by: string
 }
+export interface Info { github_hosts: string[]; max_upload_bytes: number }
 export type Role = 'view' | 'edit' | 'owner'
 /** `local`: there is no login, and one person has everything. */
 export interface User { id: string; name: string; username: string; admin: boolean; local: boolean }
