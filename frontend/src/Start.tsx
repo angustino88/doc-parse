@@ -214,8 +214,6 @@ function compareHref(a: Project, b: Project): string {
 
 export function from({ source }: Project): string {
   if (source.kind !== 'github') return source.kind === 'example' ? 'Example' : 'Upload'
-  // Before there was a list of folders, the address had the branch in it
-  const ref = source.folders && source.ref !== source.commit ? ` ${source.ref}` : ''
-  const commit = source.commit ? ` @ ${source.commit.slice(0, 8)}` : ''
-  return `${plainAddress(source.address ?? '')}${ref}${commit}`
+  const ref = source.ref !== source.commit ? ` ${source.ref}` : ''
+  return `${plainAddress(source.address!)}${ref} @ ${source.commit!.slice(0, 8)}`
 }

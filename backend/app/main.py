@@ -33,7 +33,7 @@ from app.access import CurrentUser, Db, may_edit
 from app.config import get_settings
 from app.errors import ToolError
 from app.export import Selection, changes, excel, json_file, word
-from app.output import FORMAT, Result
+from app.output import Result
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -59,7 +59,7 @@ async def lifespan(app: FastAPI):
     with closing(store.connect()) as db:
         if local:
             auth.add_local(db)
-        workspaces.match_folders(db, local)
+        workspaces.forget_deleted(db)
     app.state.work = projects.Work()
     app.state.work.resume()
     yield
@@ -293,10 +293,6 @@ def result_of(project_id: str, variant: str) -> Result:
     # While a variant is read again, its last result does not fit to the source any more
     if path is None or entry["status"] != "ready" or not (path / "index.json").is_file():
         raise ToolError("This variant was not read yet.", 404)
-    if entry.get("format") != FORMAT:  # it can have values that this version does not use
-        raise ToolError(
-            "This was read by an older version. Open the project to read it again.", 404
-        )
     return Result(path)
 
 

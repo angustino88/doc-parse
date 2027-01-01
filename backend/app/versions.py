@@ -24,7 +24,7 @@ def add(path: Path, project: dict) -> None:
     """Keeps the project as it is now. The files must not have changed yet."""
     if not get_settings().keep_versions:
         return
-    number = project.get("number", 1)
+    number = project["number"]
     place = path / "versions"
     temporary, final = place / f"{number}.tmp", place / str(number)
     ready = [v["id"] for v in project["variants"] if v["status"] == "ready"]
@@ -64,7 +64,7 @@ def _link(source: Path, target: Path) -> None:
 def before(project: dict) -> str | None:
     """The ID of the last version, if it is there."""
     found = versions_of(folder(project["id"]))
-    last = project.get("number", 1) - 1
+    last = project["number"] - 1
     return next((v["id"] for v in found if v["number"] == last), None)
 
 

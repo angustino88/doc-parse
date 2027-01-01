@@ -430,8 +430,6 @@ def load(
 
     Only these files are loaded, so it does not matter how large the rest of the repository is.
     """
-    if not wanted.get("commit"):
-        raise ToolError("An older version of this tool has begun this. Load the repository again.")
     source = repository(wanted["address"])
     known = _with_addresses(source, tokens)
     shutil.rmtree(work, ignore_errors=True)  # from before the server was started again

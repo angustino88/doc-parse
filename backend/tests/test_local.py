@@ -1,7 +1,5 @@
 """LOGIN=none: one person on the own PC."""
 
-import json
-
 import pytest
 from conftest import CLIENT, TENANT
 from fastapi.testclient import TestClient
@@ -47,16 +45,6 @@ def test_other_pages_and_names_stay_out(local):
 def test_nobody_can_sign_in(local):
     body = {"id_token": "x", "nonce_secret": "s" * 43}
     assert local.post(f"{API}/auth/login", json=body).status_code == 409
-
-
-def test_projects_from_before_are_in_the_first_workspace(settings, request):
-    place = settings.data_dir / "projects" / "0123456789abcdef"
-    (place / "source").mkdir(parents=True)
-    project = {"id": place.name, "name": "Old", "created": "2026-01-01", "variants": []}
-    (place / "project.json").write_text(json.dumps(project | {"status": "ready"}))
-    local = request.getfixturevalue("local")
-    (found,) = local.get(f"{API}/projects").json()
-    assert (found["id"], found["workspace"]) == (place.name, auth.LOCAL.id)
 
 
 def test_from_none_to_microsoft_and_back(local, settings, monkeypatch, request):

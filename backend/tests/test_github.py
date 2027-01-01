@@ -220,7 +220,6 @@ def test_limits(server, settings, monkeypatch):
         patch.setattr(settings, "max_files", 3)
         assert "more than 3 files" in error()
     assert "commit any more" in error(commit="c" * 40)
-    assert "older version" in error(commit="")
     with monkeypatch.context() as patch:
         patch.setattr(github, "_turns", threading.BoundedSemaphore(1))
         with github._turns, pytest.raises(ToolError, match="in a minute"):

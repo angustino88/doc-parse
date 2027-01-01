@@ -58,11 +58,6 @@ reach Microsoft to check the login", the reason is in `docker compose logs backe
 - Every member of the organization can sign in; guests cannot. `AAD_ALLOWED_DOMAINS` limits it further.
 - A session lasts 12 hours. An account that is disabled in Entra ID loses access when its session ends.
 
-**Update from a version without login:** the projects that are there belong to nobody at first, and nobody can open
-them. Set `ADMINS` to your user name, such as `["ann@example.com"]`, before you start the new version. The first
-administrator who signs in gets them in the workspace **From before the login**, and can share or move them. With
-`LOGIN=none`, they are simply in **My workspace**.
-
 **Change from `none` to `microsoft`:** the workspaces so far belong to "Local user". An administrator finds them with
 **Show the workspaces of all people**, and can give them to somebody with **Share**, **Change the owner**. In the other
 direction, everything of everybody can be opened without a login.
@@ -142,7 +137,7 @@ ticked configurations, `inc` and `cfg` next to `gen`, and all headers that belon
 - **Other servers:** `GITHUB_HOSTS` has the servers that are allowed. Add the name of your GitHub Enterprise or Bitbucket
   Data Center to it, with the port if its web pages have another one than 443: `"bitbucket.example.com:8443"`. It needs
   HTTPS. Inside of your network, it mostly has to be in `NO_PROXY` too, and needs `COMPANY_CA_FILE`. `[]` switches all of
-  this off. If `GITHUB_HOSTS` is in your `.env` from before, add `"bitbucket.org"` for Bitbucket Cloud.
+  this off.
 - **Bitbucket Data Center:** the address to clone (`https://bitbucket.example.com/scm/project/name.git`, or
   `ssh://git@...`, which is then read with HTTPS) and the links of the browser both work. A server that does not know partial
   clones, such as one before 7.13, sends all files of the commit. They have to fit into the limit for an upload.
@@ -163,7 +158,7 @@ Links to the project stay the same.
 - Chrome and Edge remember the folder, on `localhost` or with HTTPS. Choose or drop it once. As long as the
   browser allows it, reloading the page (F5) is enough. After a restart of the browser, it can ask again.
 - Other browsers cannot remember it, so **Refresh** asks for the folder each time. The same is true for a project
-  from an archive, or from before this version, the first time.
+  from an archive, the first time.
 - Each refresh keeps the version before. **What changed** next to the button compares the two, and **Changes** starts
   with this comparison too. If you refresh while you look at a comparison, it stays with the same old version.
 - **Version 3** at the top lists all of them, to open one or to see what changed since then. The last 10 stay
@@ -311,7 +306,7 @@ listens on this PC (`BIND_ADDRESS=127.0.0.1`). Reviews have no name then.
 
 With `LOGIN=microsoft`, only people who have signed in see anything, and only what is in their own workspaces or shared with them, see
 [Workspaces and sharing](#workspaces-and-sharing). Administrators can open everything. The name in a review is that of
-the login. Reviews from before there was a login have the name that somebody typed.
+the login.
 
 The page only listens on this PC at first. For more people, use the login, and put it behind a proxy with HTTPS.
 

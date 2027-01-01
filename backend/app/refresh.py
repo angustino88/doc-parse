@@ -108,7 +108,7 @@ def apply(project_id: str, update: str, paths: list[str]) -> tuple[dict, int, li
         left = {v["id"] for v in project["variants"]} - {v["id"] for v in entries}
         if project["status"] == "ready":  # else it is not a version that somebody has seen
             versions.add(path, project)
-            project["number"] = project.get("number", 1) + 1
+            project["number"] += 1
         project |= {
             "changed": len(changed) + len(gone),
             "variants": entries, "files": len(after), "size": size, "error": "",

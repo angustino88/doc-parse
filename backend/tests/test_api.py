@@ -34,21 +34,6 @@ def example(client, wait):
     return project
 
 
-def test_results_of_an_older_version_are_read_again(client, wait, settings, example):
-    file = next(settings.data_dir.rglob("project.json"))
-    project = json.loads(file.read_text())
-    for variant in project["variants"]:
-        variant |= {"format": 1}
-    file.write_text(json.dumps(project))
-    base = f"/api/v1/projects/{example['id']}"
-    answer = client.get(f"{base}/variants/beta")
-    assert answer.status_code == 404 and "older version" in answer.json()["detail"]
-    assert client.get(f"{base}/compare", params={"a": "beta", "b": "alpha"}).status_code == 404
-    client.post(f"{base}/read", json={"variants": ["beta"]})
-    wait(example["id"])
-    assert client.get(f"{base}/variants/beta").status_code == 200
-
-
 def test_example_from_start_to_end(client, wait, example):
     states = {v["id"]: v["status"] for v in example["variants"]}
     assert states == {"alpha": "ready", "beta": "ready", "beta-b1": "waiting"}

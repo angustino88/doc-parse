@@ -1,4 +1,4 @@
-import json
+import shutil
 import time
 import uuid
 
@@ -125,30 +125,10 @@ def test_the_server_does_not_start_without_the_settings():
         Settings(aad_tenant_id="", aad_client_id="x", _env_file=None).check_login()
 
 
-def test_projects_from_before_the_login(settings, monkeypatch, caplog):
-    """They belong to nobody, until the first administrator signs in."""
-    from app.main import app
-
-    old = "0123456789abcdef"
-    place = settings.data_dir / "projects" / old
-    (place / "source").mkdir(parents=True)
-    project = {"id": old, "name": "Old", "created": "2026-01-01", "variants": [], "status": "ready"}
-    (place / "project.json").write_text(json.dumps(project))
-    monkeypatch.setattr(settings, "admins", ["ann@example.com"])
-
-    def sign_in(name):
-        browser = TestClient(app, base_url="https://localhost")
-        token = id_token(name * 43, preferred_username=f"{name}nn@example.com", name=name)
-        assert login(browser, token, name * 43).status_code == 200
-        return browser
-
-    with TestClient(app, base_url="https://localhost"):
-        assert "nobody can open them" in caplog.text
-        bob, ann = sign_in("b"), sign_in("a")
-        assert bob.get(f"{API}/projects").json() == []
-        assert bob.get(f"{API}/projects/{old}").status_code == 404
-        (found,) = ann.get(f"{API}/projects").json()
-        spaces = {w["id"]: w["name"] for w in ann.get(f"{API}/workspaces").json()}
-        assert spaces[found["workspace"]] == "From before the login" and found["role"] == "owner"
-    with TestClient(app, base_url="https://localhost"):  # another start changes nothing
-        assert [p["id"] for p in ann.get(f"{API}/projects").json()] == [old]
+def test_a_project_whose_files_are_gone_is_forgotten(client, settings):
+    """The server can stop in the middle of deleting it."""
+    gone, stays = (client.post(f"{API}/projects", json={"name": n}).json()["id"] for n in "ab")
+    shutil.rmtree(settings.data_dir / "projects" / gone)
+    with TestClient(client.app, base_url="https://localhost"):
+        assert [p["id"] for p in client.get(f"{API}/projects").json()] == [stays]
+        assert client.get(f"{API}/workspaces").json()[0]["projects"] == 1

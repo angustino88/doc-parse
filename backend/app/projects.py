@@ -32,7 +32,7 @@ from app.config import get_settings, use_settings
 from app.errors import ToolError
 from app.github import Tokens
 from app.intake import Store, clear, is_archive, safe_path, unpack
-from app.output import FORMAT, read_json, save
+from app.output import read_json, save
 from app.parsing.configuration import Reader
 from app.parsing.scan import Variant, find_variants
 from app.sample import sample_files
@@ -99,7 +99,7 @@ def _read(paths: Iterable[Path]) -> list[dict]:
 
 def create(name: str, source: dict, status: str = "uploading") -> dict:
     project = {
-        "id": secrets.token_hex(8),
+        "id": secrets.token_hex(8), "number": 1,
         "name": " ".join(name.split())[:120] or "Project",
         "created": datetime.now(UTC).isoformat(timespec="seconds"),
         "source": source, "status": status, "step": "", "progress": 0.0, "error": "",
@@ -183,18 +183,10 @@ class Work:
         future.add_done_callback(lambda done: _finished(project_id, done))
 
     def resume(self) -> None:
-        """What was not complete when the server stopped, or was written by an older version."""
+        """What was not complete when the server stopped."""
         for leftover in root().glob(".deleted-*"):
             clear(leftover)
         for project in everything(versions=True):
-            old = [
-                v for v in project["variants"]
-                if v["status"] == "ready" and v.get("format") != FORMAT
-            ]  # fmt: skip
-            if old:
-                for variant in old:
-                    variant["status"] = "waiting"
-                write(folder(project["id"]), project)
             if project["status"] == "working":
                 self.submit(project["id"], None)
 
@@ -292,7 +284,7 @@ def _work(path: Path, project: dict, wanted: list[str] | None, tokens: Tokens, s
             continue
         clear(final)
         temporary.rename(final)
-        entry |= {"status": "ready", "format": FORMAT}
+        entry["status"] = "ready"
     project |= {"status": "ready", "progress": 1.0, "step": ""}
     write(path, project)
 
